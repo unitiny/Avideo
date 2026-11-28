@@ -1,0 +1,1451 @@
+{
+  "schemaVersion": 1,
+  "id": "2026-11-26-v4",
+  "date": "2026-11-26",
+  "title": "11月26号盘前一览（纯黑精修实拍反转版）",
+  "seriesTitle": "11月26号盘前一览",
+  "description": "全新实拍双切情绪反转2.6秒开场 + 四边抖音安全留白 + 大字号涨跌幅与分时盘前看板 + 三大海报原生视觉动效 + 末屏纯黑纯文字一图全景汇总 + 122BPM震撼音效。",
+  "spec": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "bpm": 122
+  },
+  "audio": {
+    "mood": "cinema_impact",
+    "audioLogo": true
+  },
+  "metadata": {
+    "theme": "dark",
+    "versionTag": "纯黑精修版",
+    "sourceSummary": "全新爬取拼接真实人类双切反转开场素材（Mixkit实拍）+ 11.26原版Yahoo Finance/新浪财经真实日K与48点全天分时 + 三大海报原生视觉动效（光学放大镜/科技大楼闪电升起/赛博X光激光斩断/冰火斜向闪电VS/火箭点火与5链原位激光接力）",
+    "createdAt": "2026-11-28T05:30:00+08:00",
+    "verifiedAt": "2026-11-26T09:32:25.249Z",
+    "dataSources": [
+      "Yahoo Finance",
+      "新浪财经 SGX/NYMEX"
+    ]
+  },
+  "scenes": [
+    {
+      "id": "v4-01-real-meme-hook",
+      "kind": "hook_live_video",
+      "durationFrames": 78,
+      "title": "2.6秒全新实拍双切情绪反转（半夜崩盘→早上深V）",
+      "subtitle": "全新爬取真实人类素材剪辑：熬夜盯盘崩溃 → 闪白甩镜切早上醒来欢呼 + 实时纳指深V分时曲线",
+      "editorialCraft": "两幕情绪极速反差剪辑 + 实时纳指真实分时深V动效 + 抖音原生极简大字幕 + 四边安全留白",
+      "focusGoal": "前2.6秒用零套路的真实情绪反转瞬间抓人，丝滑切入11月26号盘前一览",
+      "data": {
+        "hookId": "v4-fresh-deepv-reversal-cut",
+        "hookStyle": "v4_reversal_cut",
+        "videoSrc": "/episodes/2026-11-26-v4/assets/hook_deepv_reversal.mp4",
+        "posterSrc": "/episodes/2026-11-26-v4/assets/hook_deepv_reversal_poster.jpg",
+        "sample": {
+          "sampleCount": 42,
+          "minSec": 0,
+          "maxSec": 2.6,
+          "outW": 540,
+          "outH": 960,
+          "cropCenterRatio": 0.5
+        },
+        "safeInset": true,
+        "reversalConfig": {
+          "cutFrame": 37,
+          "act1TimeBadge": "03:00 · 熬夜盯美股",
+          "act1MetricBadge": "纳指 -4.33%",
+          "act1Headline": "半夜看盘：心态崩了",
+          "act1Subline": "纳指盘中急杀 -4.3% · 费半砸穿 -7.7%",
+          "act2TimeBadge": "08:30 · 早上醒来",
+          "act2MetricBadge": "深V -0.62%",
+          "act2Headline": "尾盘深V拉回 · 虚惊一场?!",
+          "act2Subline": "40秒看清今早 3 条硬核主线 ↓",
+          "deepVCurve": [
+            -3.78,
+            -4.33,
+            -4.08,
+            -3.52,
+            -4.07,
+            -3.96,
+            -4.13,
+            -4.02,
+            -4.08,
+            -3.21,
+            -2.29,
+            -2.0,
+            -1.79,
+            -1.27,
+            -0.77,
+            -0.59,
+            -0.66,
+            -0.84,
+            -0.96,
+            -0.62
+          ]
+        },
+        "memeTitle": "半夜崩盘早上深V",
+        "wordmark": {
+          "badgeText": "11.26 盘前速览",
+          "leftText": "隔夜",
+          "stampText": "深V",
+          "heroText": "盘前一览",
+          "exclaimText": "!!"
+        },
+        "forbiddenZones": [
+          {
+            "label": "人物面部主区",
+            "yMin": 260,
+            "yMax": 920
+          }
+        ],
+        "danmakuItems": [
+          {
+            "text": "半夜看盘崩盘早上醒来深V拉回",
+            "color": "#FDE047",
+            "y": 200,
+            "fontSize": 50,
+            "speed": 2.5,
+            "offset": 120,
+            "delay": 4
+          }
+        ]
+      }
+    },
+    {
+      "id": "v4-02-market-board",
+      "kind": "market_chrono_board",
+      "durationFrames": 420,
+      "title": "11月26号盘前一览（纯黑精修 · 四边留白 + 大字号涨跌幅与分时）",
+      "subtitle": "左侧聚焦大字号涨跌幅与三连指路微动画箭头，右侧保留全天48点真实分时，下方解析字体全面放大",
+      "editorialCraft": "四边抖音安全区留白 + 大字号涨跌幅方格(红上/绿下三连箭头铺底) + 盘中低点高亮Pin + A50旗舰大卡",
+      "focusGoal": "零重叠、零无效指标，一眼看清涨跌幅、美股深V、亚太转暖与A50锚点",
+      "data": {
+        "theme": "dark",
+        "centeredHeroTitle": "11月26号盘前一览",
+        "minimalHeader": true,
+        "headerTag": "MARKETS · 涨跌幅与全天分时",
+        "sectionLabel": "GLOBAL MARKETS · 11.26 涨跌幅与全天真实分时",
+        "usHeadline": "纳指与费半深V探底收窄",
+        "usReason": "10月核心PCE 3.3%超预期叠加301关税与AI信贷担忧，纳指/费半盘中一度跌逾4%/7%，尾盘受长假前空头回补显著收窄。",
+        "usIndices": [
+          {
+            "id": "nasdaq",
+            "name": "纳斯达克 IXIC",
+            "changePct": -0.62,
+            "color": "#38BDF8",
+            "dailyCandles": [
+              {
+                "open": 24809.05,
+                "high": 24939.62,
+                "low": 23870.7,
+                "close": 23879.2
+              },
+              {
+                "open": 23592.67,
+                "high": 23837.76,
+                "low": 22513.01,
+                "close": 22617.73
+              },
+              {
+                "open": 24269.75,
+                "high": 24353.65,
+                "low": 23794.96,
+                "close": 24089.56
+              },
+              {
+                "open": 23745.86,
+                "high": 23884.74,
+                "low": 23455.84,
+                "close": 23733.54
+              },
+              {
+                "open": 22948.48,
+                "high": 23627.45,
+                "low": 22632.4,
+                "close": 23585.8
+              }
+            ],
+            "points": [
+              -3.78,
+              -4.33,
+              -4.08,
+              -3.06,
+              -3.2,
+              -3.52,
+              -4.07,
+              -3.85,
+              -3.96,
+              -3.95,
+              -4.03,
+              -4.13,
+              -4.08,
+              -4.02,
+              -3.92,
+              -4.05,
+              -4.08,
+              -3.73,
+              -3.21,
+              -2.65,
+              -2.29,
+              -2.65,
+              -2.36,
+              -2,
+              -1.83,
+              -1.9,
+              -1.79,
+              -1.45,
+              -1.27,
+              -1.42,
+              -1.12,
+              -0.77,
+              -0.97,
+              -0.59,
+              -0.79,
+              -0.66,
+              -0.66,
+              -0.68,
+              -0.87,
+              -0.77,
+              -0.81,
+              -0.84,
+              -0.84,
+              -0.96,
+              -1.2,
+              -0.86,
+              -0.69,
+              -0.62
+            ],
+            "volumes": [
+              0.12,
+              1,
+              1,
+              1,
+              0.95,
+              0.84,
+              0.81,
+              0.79,
+              0.77,
+              0.73,
+              0.69,
+              0.65,
+              0.64,
+              0.63,
+              0.58,
+              0.55,
+              0.6,
+              0.56,
+              0.66,
+              0.86,
+              0.66,
+              0.57,
+              0.5,
+              0.57,
+              0.5,
+              0.57,
+              0.5,
+              0.56,
+              0.52,
+              0.51,
+              0.46,
+              0.53,
+              0.47,
+              0.5,
+              0.53,
+              0.51,
+              0.48,
+              0.47,
+              0.52,
+              0.47,
+              0.47,
+              0.47,
+              0.48,
+              0.53,
+              0.68,
+              0.68,
+              1,
+              0.7
+            ],
+            "extremeLowTag": "盘中低 -4.33%"
+          },
+          {
+            "id": "sox",
+            "name": "费城半导体 SOX",
+            "changePct": -0.65,
+            "color": "#2DD4BF",
+            "dailyCandles": [
+              {
+                "open": 9938.33,
+                "high": 10109.88,
+                "low": 9412.19,
+                "close": 9419.72
+              },
+              {
+                "open": 9160.8,
+                "high": 9204.42,
+                "low": 8342.21,
+                "close": 8408.59
+              },
+              {
+                "open": 9596.28,
+                "high": 9728.12,
+                "low": 9374.83,
+                "close": 9588.05
+              },
+              {
+                "open": 9161.77,
+                "high": 9197.55,
+                "low": 8657.78,
+                "close": 8832.5
+              },
+              {
+                "open": 8302.93,
+                "high": 8781.01,
+                "low": 8129.24,
+                "close": 8774.86
+              }
+            ],
+            "points": [
+              -7.42,
+              -7.25,
+              -6.8,
+              -4.99,
+              -5.86,
+              -6.46,
+              -7.11,
+              -6.73,
+              -6.99,
+              -6.93,
+              -6.91,
+              -7.27,
+              -7.35,
+              -7.31,
+              -7.29,
+              -7.45,
+              -7.73,
+              -7.18,
+              -6.37,
+              -5.41,
+              -4.7,
+              -5.33,
+              -4.9,
+              -4.12,
+              -3.91,
+              -4.16,
+              -3.91,
+              -3.36,
+              -2.89,
+              -3.11,
+              -2.54,
+              -1.94,
+              -2.1,
+              -1.26,
+              -1.69,
+              -1.41,
+              -1.29,
+              -1.32,
+              -1.91,
+              -1.48,
+              -1.54,
+              -1.58,
+              -1.55,
+              -1.81,
+              -2.36,
+              -1.82,
+              -1.2,
+              -0.65
+            ],
+            "volumes": [
+              0.28,
+              0.33,
+              0.44,
+              1,
+              0.59,
+              0.46,
+              0.47,
+              0.34,
+              0.28,
+              0.18,
+              0.15,
+              0.29,
+              0.16,
+              0.14,
+              0.12,
+              0.17,
+              0.22,
+              0.33,
+              0.43,
+              0.5,
+              0.39,
+              0.35,
+              0.26,
+              0.41,
+              0.17,
+              0.19,
+              0.19,
+              0.32,
+              0.29,
+              0.18,
+              0.34,
+              0.35,
+              0.17,
+              0.47,
+              0.3,
+              0.25,
+              0.19,
+              0.16,
+              0.41,
+              0.35,
+              0.2,
+              0.21,
+              0.21,
+              0.33,
+              0.46,
+              0.47,
+              0.52,
+              0.51
+            ],
+            "extremeLowTag": "盘中低 -7.73%"
+          }
+        ],
+        "asiaHeadline": "日韩随美股尾盘回暖温和收涨",
+        "asiaReason": "日经+0.86%、韩股+0.29%高开回吐部分涨幅；受美股芯片尾盘回补及韩国稳市基金预期支撑，半导体权重局部修复。",
+        "asiaIndices": [
+          {
+            "id": "kospi",
+            "name": "韩国 KOSPI",
+            "changePct": 0.29,
+            "color": "#34D399",
+            "dailyCandles": [
+              {
+                "open": 4928.51,
+                "high": 4971.31,
+                "low": 4831.69,
+                "close": 4869.96
+              },
+              {
+                "open": 4734.9,
+                "high": 4759.88,
+                "low": 4586.8,
+                "close": 4708.54
+              },
+              {
+                "open": 4880.16,
+                "high": 5065.74,
+                "low": 4880.16,
+                "close": 5006.03
+              },
+              {
+                "open": 4809,
+                "high": 4823.36,
+                "low": 4672.55,
+                "close": 4697.51
+              },
+              {
+                "open": 4745.1,
+                "high": 4817.77,
+                "low": 4704.65,
+                "close": 4711.21
+              }
+            ],
+            "points": [
+              0.71,
+              0.91,
+              1.43,
+              2.12,
+              1.93,
+              1.83,
+              1.85,
+              1.89,
+              2.06,
+              1.97,
+              2.01,
+              1.91,
+              1.41,
+              1.25,
+              1.28,
+              1.1,
+              0.9,
+              1.24,
+              1.22,
+              1.25,
+              1.17,
+              1.05,
+              0.59,
+              0.62,
+              0.68,
+              0.81,
+              1.04,
+              1.02,
+              1.15,
+              1.3,
+              1.22,
+              1.17,
+              1.38,
+              1.57,
+              1.49,
+              1.65,
+              1.7,
+              1.74,
+              1.6,
+              1.5,
+              1.37,
+              1.34,
+              1.36,
+              1.53,
+              1.5,
+              1.32,
+              1.04,
+              0.29
+            ],
+            "volumes": [
+              1,
+              1,
+              1,
+              1,
+              0.77,
+              0.75,
+              0.73,
+              0.62,
+              0.62,
+              0.6,
+              0.61,
+              0.54,
+              0.5,
+              0.6,
+              0.43,
+              0.47,
+              0.61,
+              0.43,
+              0.38,
+              0.4,
+              0.34,
+              0.36,
+              0.38,
+              0.45,
+              0.39,
+              0.37,
+              0.39,
+              0.34,
+              0.37,
+              0.34,
+              0.37,
+              0.38,
+              0.39,
+              0.4,
+              0.39,
+              0.37,
+              0.39,
+              0.41,
+              0.39,
+              0.43,
+              0.43,
+              0.45,
+              0.45,
+              0.43,
+              0.43,
+              0.49,
+              0.56,
+              0.38
+            ]
+          },
+          {
+            "id": "nikkei",
+            "name": "日经 225",
+            "changePct": 0.86,
+            "color": "#A78BFA",
+            "dailyCandles": [
+              {
+                "open": 59025.19,
+                "high": 59660.61,
+                "low": 58750.53,
+                "close": 59444.21
+              },
+              {
+                "open": 58551.56,
+                "high": 58707.48,
+                "low": 56436.65,
+                "close": 56436.65
+              },
+              {
+                "open": 57009.99,
+                "high": 59262.57,
+                "low": 57009.99,
+                "close": 58644.63
+              },
+              {
+                "open": 58383.49,
+                "high": 58472.56,
+                "low": 56502.97,
+                "close": 57011.62
+              },
+              {
+                "open": 57429.54,
+                "high": 58251.93,
+                "low": 57288.1,
+                "close": 57499.16
+              }
+            ],
+            "points": [
+              1.18,
+              1.28,
+              1.48,
+              1.8,
+              1.64,
+              1.59,
+              1.58,
+              1.72,
+              1.8,
+              1.7,
+              1.92,
+              2.08,
+              1.92,
+              1.71,
+              1.59,
+              1.49,
+              1.52,
+              1.46,
+              1.56,
+              1.5,
+              1.53,
+              1.54,
+              1.34,
+              1.37,
+              1.36,
+              1.3,
+              1.25,
+              1.31,
+              1.43,
+              1.64,
+              1.56,
+              1.52,
+              1.52,
+              1.49,
+              1.5,
+              1.6,
+              1.58,
+              1.75,
+              1.81,
+              1.8,
+              1.64,
+              1.44,
+              1.34,
+              1.02,
+              0.9,
+              0.53,
+              0.75,
+              0.86
+            ],
+            "volumes": [
+              0.65,
+              0.73,
+              0.8,
+              0.9,
+              0.67,
+              0.51,
+              0.42,
+              0.54,
+              0.44,
+              0.43,
+              0.55,
+              0.45,
+              0.43,
+              0.46,
+              0.34,
+              0.3,
+              0.2,
+              0.22,
+              0.26,
+              0.2,
+              0.16,
+              0.13,
+              0.35,
+              0.14,
+              0.12,
+              0.18,
+              0.17,
+              0.19,
+              0.27,
+              0.38,
+              0.24,
+              0.21,
+              0.18,
+              0.23,
+              0.23,
+              0.36,
+              0.29,
+              0.49,
+              0.39,
+              0.36,
+              0.57,
+              0.65,
+              0.56,
+              0.86,
+              0.66,
+              1,
+              0.87,
+              0.78
+            ]
+          }
+        ],
+        "commodityHeadline": "主流大宗波幅收敛（未触发±2.5%异动）",
+        "commodityReason": "COMEX铜+2.41%、黄金+1.82%温和修复，WTI原油-0.53%、天然气连续-0.93%窄幅整理（已剔除换月跳空干扰）。",
+        "anomalyThresholdPct": 2.5,
+        "commodityWatchlist": [
+          {
+            "id": "gold",
+            "name": "COMEX 黄金",
+            "code": "$3,600/oz",
+            "priceText": "$3,600",
+            "changePct": 1.82,
+            "note": "平盘无异动（已过滤）"
+          },
+          {
+            "id": "nat-gas",
+            "name": "纽约天然气 NG",
+            "code": "$3.624/MMBtu",
+            "priceText": "$3.62",
+            "changePct": -0.93,
+            "note": "平盘无异动（已过滤）"
+          },
+          {
+            "id": "crude-oil",
+            "name": "WTI 原油",
+            "code": "$83.24/bbl",
+            "priceText": "$83.24",
+            "changePct": -0.53,
+            "note": "平盘无异动（已过滤）"
+          },
+          {
+            "id": "copper",
+            "name": "COMEX 铜",
+            "code": "$5.461/lb",
+            "priceText": "$5.46",
+            "changePct": 2.41,
+            "note": "平盘无异动（已过滤）"
+          }
+        ],
+        "commodityCharts": {
+          "copper": {
+            "id": "copper",
+            "name": "COMEX 铜 HG",
+            "changePct": 2.41,
+            "color": "#FB923C",
+            "dailyCandles": [
+              {
+                "open": 5.477,
+                "high": 5.477,
+                "low": 5.457,
+                "close": 5.477
+              },
+              {
+                "open": 5.734,
+                "high": 5.734,
+                "low": 5.622,
+                "close": 5.627
+              },
+              {
+                "open": 5.363,
+                "high": 5.363,
+                "low": 5.363,
+                "close": 5.363
+              },
+              {
+                "open": 5.315,
+                "high": 5.332,
+                "low": 5.305,
+                "close": 5.332
+              },
+              {
+                "open": 5.481,
+                "high": 5.554,
+                "low": 5.435,
+                "close": 5.461
+              }
+            ],
+            "points": [
+              2.15,
+              1.81,
+              1.49,
+              1.2,
+              1.09,
+              0.68,
+              1,
+              1.75,
+              1.65,
+              1.3,
+              1.33,
+              1.42,
+              1.19,
+              1.43,
+              1.2,
+              1.23,
+              1.24,
+              1.33,
+              0.89,
+              0.68,
+              0.06,
+              -0.24,
+              0.04,
+              0.05,
+              0.2,
+              1.67,
+              1.36,
+              2.15,
+              2.3,
+              2.56,
+              2.53,
+              2.62,
+              2.58,
+              2.74,
+              2.7,
+              2.62,
+              2.82,
+              2.96,
+              2.96,
+              2.87,
+              2.52,
+              2.46,
+              3.74,
+              3.5,
+              2.91,
+              2.97,
+              3.11,
+              2.41
+            ],
+            "volumes": [
+              0.16,
+              0.34,
+              0.28,
+              0.42,
+              0.25,
+              0.24,
+              0.48,
+              0.45,
+              0.39,
+              0.21,
+              0.32,
+              0.2,
+              0.22,
+              0.2,
+              0.53,
+              0.43,
+              0.54,
+              1,
+              0.72,
+              0.8,
+              1,
+              1,
+              0.7,
+              0.53,
+              0.52,
+              0.93,
+              0.57,
+              1,
+              0.41,
+              0.3,
+              0.23,
+              0.21,
+              0.22,
+              0.23,
+              0.15,
+              0.15,
+              0.16,
+              0.19,
+              0.16,
+              0.58,
+              0.44,
+              0.31,
+              0.36,
+              0.35,
+              0.26,
+              0.24,
+              0.16,
+              0.17
+            ]
+          }
+        },
+        "a50Hero": {
+          "id": "a50",
+          "name": "富时中国 A50",
+          "changePct": 0.07,
+          "color": "#FBBF24",
+          "intradayShapeNote": "分时状态：全天于 -0.13% ~ +0.07% 极窄幅横盘整理，盘前锚定 +0.07%",
+          "dailyCandles": [
+            {
+              "open": 12697,
+              "high": 12710,
+              "low": 12394,
+              "close": 12623
+            },
+            {
+              "open": 12623,
+              "high": 12717,
+              "low": 12500,
+              "close": 12640
+            },
+            {
+              "open": 12644,
+              "high": 12877,
+              "low": 12622,
+              "close": 12763
+            },
+            {
+              "open": 12624,
+              "high": 12624,
+              "low": 12405,
+              "close": 12446
+            },
+            {
+              "open": 12459,
+              "high": 12582,
+              "low": 12336,
+              "close": 12521.6
+            }
+          ],
+          "points": [
+            0,
+            -0.03,
+            -0.04,
+            -0.04,
+            -0.03,
+            -0.03,
+            -0.02,
+            0,
+            0.01,
+            0.03,
+            0.03,
+            0.02,
+            0,
+            -0.02,
+            -0.04,
+            -0.08,
+            -0.11,
+            -0.13,
+            -0.12,
+            -0.1,
+            -0.11,
+            -0.1,
+            -0.09,
+            -0.08,
+            -0.08,
+            -0.07,
+            -0.07,
+            -0.06,
+            -0.02,
+            0,
+            0.01,
+            0.02,
+            0.02,
+            0.01,
+            0,
+            0.01,
+            0.02,
+            0.04,
+            0.04,
+            0.05,
+            0.05,
+            0.04,
+            0.02,
+            0,
+            0,
+            0.02,
+            0.04,
+            0.07
+          ],
+          "volumes": [
+            0.12,
+            0.68,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "timing": {
+          "usStart": 0,
+          "usHeadlineFrame": 16,
+          "usTypeStart": 26,
+          "usTypeEnd": 86,
+          "asiaStart": 116,
+          "asiaTypeStart": 134,
+          "asiaTypeEnd": 188,
+          "commodityStart": 214,
+          "commodityTypeStart": 232,
+          "commodityTypeEnd": 284,
+          "a50Start": 302,
+          "a50NoteStart": 332,
+          "a50NoteEnd": 364
+        },
+        "safeInset": true,
+        "polished": true
+      }
+    },
+    {
+      "id": "v4-03-poster-inflation",
+      "kind": "animated_poster_stage",
+      "durationFrames": 240,
+      "title": "事件 01 · 核心PCE 3.3% 超预期（光学放大镜 + 摇臂推轨 + 科技大楼闪电升起）",
+      "subtitle": "零暗幕弹框套路：3.3%声呐波与圆形玻璃放大镜直击通胀标牌 → 摇臂扫拍美联储红箭加息弧表 → 闪电击穿四大科技大楼原位3D弹起",
+      "editorialCraft": "虚拟摇臂连续推轨 + 光学放大镜直读海报原像素 + 跳过冗余小字 + 科技大楼原位3D浮雕点亮",
+      "focusGoal": "全程紧贴海报原画核心信号，用真实镜头感与闪电点亮打造高能视觉冲击",
+      "data": {
+        "theme": "dark",
+        "presentationStyle": "v4_slice_inflation",
+        "headerTag": "INTEL 01 · 通胀冲击",
+        "kicker": "事件 01 · 通胀警报",
+        "headline": "核心PCE 3.3%超预期 · 降息预期降温",
+        "imageSrc": "/episodes/2026-11-26-v4/assets/inflation_pce_33.png",
+        "themeFx": "inflation_alert",
+        "accentColor": "#F87171",
+        "revealHoldStartFrame": 192,
+        "beats": [
+          {
+            "id": "pce-33",
+            "enterFrame": 18,
+            "exitFrame": 82,
+            "crop": {
+              "x": 0.01,
+              "y": 0.17,
+              "w": 0.4,
+              "h": 0.28
+            },
+            "badge": "MACRO SHOCK · 通胀数据",
+            "calloutTitle": "核心PCE创2023年11月以来高位",
+            "calloutDetail": "10月同比涨幅升至 3.3%（高于预期 3.2%），通胀粘性再度抬头",
+            "accentColor": "#F87171",
+            "stampText": "超预期!",
+            "counter": {
+              "label": "10月核心PCE",
+              "startValue": 2.8,
+              "endValue": 3.3,
+              "decimals": 1,
+              "suffix": "%"
+            },
+            "hudPosition": "bottom",
+            "sfx": "pop"
+          },
+          {
+            "id": "fed-hike",
+            "enterFrame": 82,
+            "exitFrame": 144,
+            "crop": {
+              "x": 0.33,
+              "y": 0.35,
+              "w": 0.47,
+              "h": 0.29
+            },
+            "badge": "FED PRICING · 利率重定价",
+            "calloutTitle": "降息幻想消退 · 加息概率接近100%",
+            "calloutDetail": "叠加实际消费环比基本持平，市场担忧“通胀顽固+消费放缓”矛盾",
+            "accentColor": "#FBBF24",
+            "gaugePct": 99,
+            "counter": {
+              "label": "12月加息定价",
+              "startValue": 45,
+              "endValue": 99,
+              "decimals": 0,
+              "suffix": "%"
+            },
+            "hudPosition": "bottom",
+            "sfx": "snap"
+          },
+          {
+            "id": "tech-drag",
+            "enterFrame": 144,
+            "exitFrame": 204,
+            "crop": {
+              "x": 0.01,
+              "y": 0.61,
+              "w": 0.77,
+              "h": 0.29
+            },
+            "badge": "MEGA TECH · 估值承压",
+            "calloutTitle": "高估值科技权重早盘集中承压",
+            "accentColor": "#EF4444",
+            "stampText": "利率压估值",
+            "chips": [
+              {
+                "label": "NVDA",
+                "value": "-3.8%",
+                "color": "#34D399"
+              },
+              {
+                "label": "MSFT",
+                "value": "-2.9%",
+                "color": "#34D399"
+              },
+              {
+                "label": "AAPL",
+                "value": "-3.1%",
+                "color": "#34D399"
+              },
+              {
+                "label": "META",
+                "value": "-3.2%",
+                "color": "#34D399"
+              }
+            ],
+            "hudPosition": "top",
+            "sfx": "stamp"
+          }
+        ],
+        "bottomTicker": "通胀不肯降温，利率高位延续使高估值科技股短期承压",
+        "disclaimer": "客观宏观与市场信息梳理 · 仅供信息参考，不构成任何投资建议",
+        "safeInset": true
+      }
+    },
+    {
+      "id": "v4-04-poster-compute",
+      "kind": "animated_poster_stage",
+      "durationFrames": 240,
+      "title": "事件 02 · AI算力冰火对决（赛博X光扫描 + -35%激光斩断 + 冰火斜向闪电VS）",
+      "subtitle": "果断跳过低价值背景卡片1&2：全息赛博X光扫描GPU芯片 → 直击王炸①SpaceX租金-35%激光斩断与火箭尾焰 → 王炸②冰火斜向闪电撕裂分屏对决",
+      "editorialCraft": "零废话直奔两大王炸数据 + 激光斩断动效 + 斜向等离闪电撕裂分屏 + 动态拔河能量条",
+      "focusGoal": "把算力租金松动与高端PCB景气两条核心矛盾做成极具张力的冰火对决",
+      "data": {
+        "theme": "dark",
+        "presentationStyle": "v4_slice_compute",
+        "headerTag": "INTEL 02 · 算力警报",
+        "kicker": "事件 02 · AI算力博弈",
+        "headline": "算力风险尚未出清 · 租金信用与PCB分化",
+        "imageSrc": "/episodes/2026-11-26-v4/assets/ai_compute_risk.png",
+        "themeFx": "cyber_compute",
+        "accentColor": "#38BDF8",
+        "revealHoldStartFrame": 198,
+        "beats": [
+          {
+            "id": "chip-glut",
+            "enterFrame": 18,
+            "exitFrame": 78,
+            "crop": {
+              "x": 0.02,
+              "y": 0.23,
+              "w": 0.96,
+              "h": 0.18
+            },
+            "badge": "SIGNAL 01-02 · 供需重估",
+            "calloutTitle": "二手算力供应与芯片过剩隐忧升温",
+            "calloutDetail": "英伟达芯片卖家争相寻找买家，市场重新评估新增供给与真实需求",
+            "accentColor": "#F59E0B",
+            "hudPosition": "bottom",
+            "sfx": "pop"
+          },
+          {
+            "id": "spacex-rent",
+            "enterFrame": 78,
+            "exitFrame": 142,
+            "crop": {
+              "x": 0.02,
+              "y": 0.41,
+              "w": 0.96,
+              "h": 0.17
+            },
+            "badge": "SIGNAL 03 · 算力租金松动",
+            "calloutTitle": "SpaceX 下调 Blackwell GPU 租金 35%",
+            "calloutDetail": "报价由 15–15.5 降至 10–12 美元/卡/时；约5万块H200以5美元重新招租",
+            "accentColor": "#38BDF8",
+            "stampText": "租金下调",
+            "counter": {
+              "label": "Blackwell最高降幅",
+              "startValue": 0,
+              "endValue": -35,
+              "decimals": 0,
+              "suffix": "%"
+            },
+            "hudPosition": "bottom",
+            "sfx": "snap"
+          },
+          {
+            "id": "cds-vs-pcb",
+            "enterFrame": 142,
+            "exitFrame": 204,
+            "crop": {
+              "x": 0.02,
+              "y": 0.58,
+              "w": 0.96,
+              "h": 0.18
+            },
+            "badge": "SIGNAL 04-05 · 结构冰火分化",
+            "calloutTitle": "信用风险利差飙升 vs 高端PCB排单延至2028",
+            "accentColor": "#F87171",
+            "stampText": "结构分化",
+            "chips": [
+              {
+                "label": "CoreWeave 5Y CDS",
+                "value": "15.34%",
+                "color": "#F87171"
+              },
+              {
+                "label": "高端PCB排单周期",
+                "value": "延至2028年",
+                "color": "#34D399"
+              }
+            ],
+            "hudPosition": "top",
+            "sfx": "stamp"
+          }
+        ],
+        "bottomTicker": "PCB订单能见度高，但不代表算力租金与信用利差风险已经出清",
+        "disclaimer": "租金报价非全市场成交价，信用指标非违约结论 · 客观梳理不构成投资建议",
+        "safeInset": true
+      }
+    },
+    {
+      "id": "v4-05-poster-aerospace",
+      "kind": "animated_poster_stage",
+      "durationFrames": 240,
+      "title": "事件 03 · 商业航天双核催化（火箭点火震颤 + 3D卫星轨道环绕 + 5链原位激光接力）",
+      "subtitle": "火箭尾焰点火震颤扫拍神舟二十四号 → 3D双轨卫星环绕地球+100万颗计数 → 高速激光接力原位悬浮点亮海报精确5大产业链",
+      "editorialCraft": "跳过小字免责声明 + 火箭实时喷射火焰粒子 + 3D倾斜轨道卫星环绕 + 5大产业链原位3D悬浮激光接力",
+      "focusGoal": "以高燃原生航天视觉收尾，精准点亮火箭发射/卫星制造/卫星通信/地面设备/太空算力五大环节",
+      "data": {
+        "theme": "dark",
+        "presentationStyle": "v4_slice_aerospace",
+        "headerTag": "INTEL 03 · 商业航天",
+        "kicker": "事件 03 · 商业航天",
+        "headline": "载人航天突破 × 太空AI算力新想象",
+        "imageSrc": "/episodes/2026-11-26-v4/assets/commercial_aerospace.png",
+        "themeFx": "aerospace_launch",
+        "accentColor": "#FBBF24",
+        "revealHoldStartFrame": 196,
+        "beats": [
+          {
+            "id": "shenzhou-24",
+            "enterFrame": 18,
+            "exitFrame": 82,
+            "crop": {
+              "x": 0.02,
+              "y": 0.35,
+              "w": 0.96,
+              "h": 0.18
+            },
+            "badge": "CATALYST 01 · 11月25日08:18",
+            "calloutTitle": "神舟二十四号发射成功 · 首次中外联合飞行",
+            "calloutDetail": "唐洪波/吴义与巴基斯坦航天员联合入轨会师，空间站应用持续推进",
+            "accentColor": "#F87171",
+            "stampText": "发射成功",
+            "hudPosition": "bottom",
+            "sfx": "pop"
+          },
+          {
+            "id": "spacex-1m",
+            "enterFrame": 82,
+            "exitFrame": 146,
+            "crop": {
+              "x": 0.02,
+              "y": 0.53,
+              "w": 0.96,
+              "h": 0.19
+            },
+            "badge": "CATALYST 02 · 轨道AI算力",
+            "calloutTitle": "FCC 批准 SpaceX 百万卫星太空算力计划",
+            "calloutDetail": "最多部署 100 万颗卫星，把 AI 数据中心算力基础设施延伸至太空轨道",
+            "accentColor": "#38BDF8",
+            "counter": {
+              "label": "规划部署上限",
+              "startValue": 1,
+              "endValue": 100,
+              "decimals": 0,
+              "suffix": "万颗"
+            },
+            "hudPosition": "top",
+            "sfx": "snap"
+          },
+          {
+            "id": "aero-chain",
+            "enterFrame": 146,
+            "exitFrame": 204,
+            "crop": {
+              "x": 0.01,
+              "y": 0.72,
+              "w": 0.98,
+              "h": 0.26
+            },
+            "badge": "INDUSTRY MAP · 五大映射环节",
+            "calloutTitle": "五大产业环节映射 × 关注后续订单兑现",
+            "accentColor": "#FBBF24",
+            "chips": [
+              {
+                "label": "01",
+                "value": "火箭发射",
+                "color": "#F87171"
+              },
+              {
+                "label": "02",
+                "value": "卫星制造",
+                "color": "#FBBF24"
+              },
+              {
+                "label": "03",
+                "value": "卫星通信",
+                "color": "#38BDF8"
+              },
+              {
+                "label": "04",
+                "value": "地面设备",
+                "color": "#34D399"
+              },
+              {
+                "label": "05",
+                "value": "太空算力",
+                "color": "#A78BFA"
+              }
+            ],
+            "hudPosition": "top",
+            "sfx": "stamp"
+          }
+        ],
+        "bottomTicker": "关注载人航天推进与太空AI基建催化，留意“审批≠全部落地”兑现节奏",
+        "disclaimer": "客观产业催化与风险梳理 · 仅供信息参考，不构成任何投资建议",
+        "safeInset": true
+      }
+    },
+    {
+      "id": "v4-06-text-summary",
+      "kind": "text_summary_board",
+      "durationFrames": 210,
+      "title": "盘前核心汇总（纯黑纯文字 · 一图全览可截屏保存）",
+      "subtitle": "宏观 / AI算力 / 商业航天 / 机器人四大板块浓缩于一页：去掉【】杂框，加入分组色标、数字高亮与分段渐入动效，末尾留足阅读窗方便暂停或截屏",
+      "editorialCraft": "纯黑高对比排版 + 语义数字染色 + 自动适应安全区字号 + 瀑布流卡片渐入与取景框微呼吸动效",
+      "focusGoal": "一屏清晰读完今日宏观盘面与三大产业核心要点，清晰易读且方便截屏留存",
+      "data": {
+        "theme": "dark",
+        "safeInset": true,
+        "anomalyThresholdPct": 2.5,
+        "headerTag": "SUMMARY · 全景文字汇总",
+        "title": "盘前全篇汇总 · 一图看懂",
+        "subtitleCue": "可暂停 · 截屏保存",
+        "sections": [
+          {
+            "id": "macro",
+            "indexLabel": "01",
+            "title": "宏观",
+            "englishTag": "MACRO & MARKETS",
+            "accentColor": "#38BDF8",
+            "enterFrame": 4,
+            "rows": [
+              {
+                "label": "美债",
+                "text": "加息 25BP/12月/97.2%（前值97.5%）· 春季前多次加息，加1%",
+                "tone": "cyan"
+              },
+              {
+                "label": "美股",
+                "text": "纳指 休市 ｜ 费半 休市（上一个交易日 -0.65%）",
+                "tone": "cyan",
+                "highlightAnomalies": true
+              },
+              {
+                "label": "期货",
+                "text": "黄金 3593（昨天 3597.3）｜ 原油 91.7（昨天 90.81）",
+                "tone": "cyan"
+              },
+              {
+                "label": "亚太指数",
+                "text": "韩 0.88% ｜ 日 0.16% ｜ 富时A50 0.25%（日盘）/ 夜盘 -0.02%",
+                "tone": "cyan",
+                "highlightAnomalies": true
+              },
+              {
+                "label": "世界当下重点",
+                "text": "复盘：今天政策底救市",
+                "tone": "gold"
+              },
+              {
+                "label": "世界未来重点",
+                "text": "黄仁勋出席国会听证 / 美国国会更多的产业法案出台 / 中东局势",
+                "tone": "warn"
+              }
+            ]
+          },
+          {
+            "id": "ai-compute",
+            "indexLabel": "02",
+            "title": "AI算力",
+            "englishTag": "AI COMPUTE",
+            "accentColor": "#F87171",
+            "enterFrame": 24,
+            "bullets": [
+              { "text": "英伟达芯片卖家争相寻找买家", "tone": "warn" },
+              { "text": "人工智能股票的最大隐忧：芯片过剩", "tone": "warn" },
+              { "text": "SpaceX被曝下调Blackwell GPU租金最高约35%，并低价转租Anthropic退还的H200芯片", "tone": "cyan" },
+              { "text": "CoreWeave和英伟达信用风险指标创新高", "tone": "up" },
+              { "text": "高端PCB排单延至2028年，算力赛道带动产业链扩产", "tone": "down" }
+            ],
+            "analysis": {
+              "label": "分析",
+              "text": "美股的算力风险并没有出清结束，明天算力是否能妥善离场未知"
+            }
+          },
+          {
+            "id": "aerospace",
+            "indexLabel": "03",
+            "title": "商业航天",
+            "englishTag": "AEROSPACE",
+            "accentColor": "#FBBF24",
+            "enterFrame": 46,
+            "bullets": [
+              { "text": "神舟二十四号载人飞船发射取得圆满成功，两个乘组航天员会师太空", "tone": "gold" },
+              { "text": "FCC批准SpaceX百万卫星太空AI数据中心计划", "tone": "cyan" }
+            ]
+          },
+          {
+            "id": "robotics",
+            "indexLabel": "04",
+            "title": "机器人",
+            "englishTag": "ROBOTICS & EVTOL",
+            "accentColor": "#34D399",
+            "enterFrame": 62,
+            "bullets": [
+              { "text": "何小鹏：全球首张有人驾驶eVTOL TC认证进入最后阶段", "tone": "down" },
+              { "text": "小鹏人机机器人IRON将于明年1月进入硬件量产", "tone": "down" },
+              { "text": "特斯拉机器人视频展示机器人打螺丝", "tone": "cyan" }
+            ]
+          }
+        ],
+        "footerNote": "纯文字全景汇总 · 客观梳理市场公开信息，仅供阅读参考，不构成投资建议"
+      }
+    }
+  ]
+}
