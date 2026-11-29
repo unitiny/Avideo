@@ -10,10 +10,11 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/video/videoEngine.test.ts src/video/engine/engine.test.ts",
+    "test": "tsx --test src/video/videoEngine.test.ts src/video/engine/engine.test.ts src/video/engine/pipeline.test.ts",
     "market:fetch": "tsx scripts/fetch-market-data.ts",
     "episode:new": "tsx scripts/create-episode.ts",
-    "episode:validate": "tsx scripts/validate-episode.ts"
+    "episode:validate": "tsx scripts/validate-episode.ts",
+    "episode:freeze": "tsx scripts/freeze-episode.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

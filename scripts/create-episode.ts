@@ -15,13 +15,22 @@ import type {
   MarketCommodityWatchItem,
 } from '../src/video/engine/schema.ts';
 import { DEFAULT_MARKET_BOARD_TIMING } from '../src/video/engine/timeline.ts';
+import { getBuiltinRecipe, listBuiltinRecipes } from '../src/video/engine/recipes.ts';
+import { defaultStylePackRegistry, formatStylePackKey } from '../src/video/engine/styles.ts';
+import { isEpisodeFrozen } from '../src/video/engine/freeze.ts';
 import type { VerifiedMarketBundle } from './fetch-market-data.ts';
 import { validateEpisodeManifest } from './validate-episode.ts';
 
 export interface CreateEpisodeInput {
   date: string;
+  id?: string;
   hook: HookLibraryEntry;
   market?: VerifiedMarketBundle;
+  recipeId?: string;
+  stylePack?: string;
+  category?: string;
+  tags?: string[];
+  title?: string;
 }
 
 function formatLocalDate(date = new Date()): string {
@@ -252,6 +261,19 @@ function buildHookDanmakuItems(
 
 export function buildEpisodeManifest(input: CreateEpisodeInput): EpisodeManifest {
   const { date, hook, market } = input;
+  const recipe = getBuiltinRecipe(input.recipeId ?? 'morning-brief-classic');
+  if (!recipe) {
+    const validIds = listBuiltinRecipes()
+      .map((r) => r.id)
+      .join(', ');
+    throw new Error(`未找到配方 recipeId="${input.recipeId}"，可用配方：[${validIds}]`);
+  }
+
+  const requestedStyleRef = input.stylePack ?? recipe.defaultStylePack;
+  const resolvedStyleDef = defaultStylePackRegistry.resolveRef(requestedStyleRef);
+  const pinnedStylePack = formatStylePackKey(resolvedStyleDef.id, resolvedStyleDef.version);
+
+  const episodeId = input.id?.trim() || date;
   const dateLabel = shortDateLabel(date);
   const marketBoard = market
     ? buildMarketBoardFromVerified(dateLabel, market)
@@ -274,34 +296,24 @@ export function buildEpisodeManifest(input: CreateEpisodeInput): EpisodeManifest
   ];
 
   const nowIso = new Date().toISOString();
+  const isGeopolitics = recipe.category === 'geopolitics';
 
-  return {
-    schemaVersion: 1,
-    id: date,
-    date,
-    title: `${dateLabel} 盘前风向（动态研判版）`,
-    seriesTitle: `${dateLabel} 盘前风向 · 动态研判版`,
-    description: `${dateLabel} 盘前 2.6 秒极速开屏 + 按开盘时序拆解全球实盘日K分时 + 三大核心事件拆解 + 10:00 量能观察窗双情景推演。`,
-    spec: {
-      width: 1080,
-      height: 1920,
-      fps: 30,
-      bpm: 112,
-    },
-    metadata: {
-      sourceSummary: market
-        ? `${market.dataSources.join(' + ')} 交叉核验 ${date} 全球实盘日K与48点全天分时`
-        : `${date} 初始脚手架（尚未注入实盘核验数据，请先运行 fetch-market-data.ts）`,
-      createdAt: nowIso,
-      verifiedAt: market?.fetchedAt,
-      dataSources: market ? market.dataSources : ['待采集（Yahoo Finance + 新浪财经）'],
-    },
-    scenes: [
-      {
-        id: 'v2-01-keyday-video',
+  const scenes: EpisodeManifest['scenes'] = recipe.scenes.map((bp, idx) => {
+    const sceneId = `${recipe.id}-${bp.idPrefix}-${idx + 1}`;
+    const baseMeta = {
+      id: sceneId,
+      rendererVersion: bp.rendererVersion,
+      durationFrames: bp.durationFrames,
+      ...(bp.stylePack ? { stylePack: bp.stylePack } : {}),
+    };
+
+    if (bp.kind === 'hook_live_video') {
+      return {
+        ...baseMeta,
         kind: 'hook_live_video',
-        durationFrames: 78,
-        title: '2.6秒极速开屏：波普动效 + 精炼大字弹幕 → 光刃清屏',
+        title: isGeopolitics
+          ? '2.6秒突发态势开屏：核心信号弹幕 → 光刃切入'
+          : '2.6秒极速开屏：波普动效 + 精炼大字弹幕 → 光刃清屏',
         subtitle: `${hook.label} + ${danmakuItems.length}道大字核心弹幕 + 极速清屏转场`,
         editorialCraft: '零废话极速进场 + 弹幕避让禁区停泊 + 立体波普标题扫光 + 光刃闭幕转场',
         focusGoal: '2.6 秒内完成强紧迫感吸睛、核心行情速览与干净清屏转场，不耗费观众耐心',
@@ -310,47 +322,60 @@ export function buildEpisodeManifest(input: CreateEpisodeInput): EpisodeManifest
           videoSrc: hook.videoSrc,
           posterSrc: hook.posterSrc,
           sample: { ...hook.sample },
-          memeTitle: '今天很关键',
+          memeTitle: isGeopolitics ? '突发态势速览' : '今天很关键',
           wordmark: {
-            badgeText: `● ${dateLabel} 盘前第一信号`,
-            leftText: '今天',
-            stampText: '很',
-            heroText: '关键',
+            badgeText: `● ${dateLabel} ${isGeopolitics ? '突发地缘简报' : '盘前第一信号'}`,
+            leftText: isGeopolitics ? '突发' : '今天',
+            stampText: isGeopolitics ? '紧' : '很',
+            heroText: isGeopolitics ? '聚焦' : '关键',
             exclaimText: '!!',
           },
           forbiddenZones: hook.forbiddenZones.map((z) => ({ ...z })),
           danmakuItems,
         },
-      },
-      {
-        id: 'v2-02-indices-board',
+      };
+    }
+
+    if (bp.kind === 'market_chrono_board') {
+      return {
+        ...baseMeta,
         kind: 'market_chrono_board',
-        durationFrames: 420,
-        title: '按开盘时序拆解全球实盘日 K 与全天真实分时（+1秒停顿版）',
+        title: isGeopolitics
+          ? '全球股指与能源/避险大宗联动反应看板'
+          : '按开盘时序拆解全球实盘日 K 与全天真实分时（+1秒停顿版）',
         subtitle: '美股→1秒停顿→亚太→异动大宗（过滤平盘）→富时A50收尾多停1秒',
         editorialCraft: '多源交叉核验日K与5m分时曲线 + 逐字消息面归因打字机 + A50 展毕充足停留窗',
         focusGoal: '100% 对齐交易所真实日K与分时走向，客观呈现外盘传导与 A50 盘前定位',
-        data: marketBoard,
-      },
-      {
-        id: 'v2-03-funnel',
+        data: {
+          ...marketBoard,
+          theme: resolvedStyleDef.tokens.mode,
+          safeInset: bp.rendererVersion >= 2,
+          polished: bp.rendererVersion >= 2,
+        },
+      };
+    }
+
+    if (bp.kind === 'event_flow_funnel') {
+      return {
+        ...baseMeta,
         kind: 'event_flow_funnel',
-        durationFrames: 150,
-        title: '事件 01 资金流向图：【待填充核心宏观/流动性主线】',
+        title: isGeopolitics
+          ? '地缘风险传导链：【待填充能源/航运/资产影响】'
+          : '事件 01 资金流向图：【待填充核心宏观/流动性主线】',
         subtitle: '无交叉多路箭头指向核心资金变量 × 客观承接观察窗提示',
         editorialCraft: '分道不交叉贝塞尔箭头 + 荧光笔重点提示',
         focusGoal: '清晰呈现资金流向与情绪传导路径，保持客观审慎',
         data: {
-          headerTag: 'EVENT 01 · 资金图谱',
-          kicker: '01 · 今日盘面核心资金变量是什么？',
-          bigHeadline: '【待填】核心流动性事件标题',
+          headerTag: isGeopolitics ? 'IMPACT · 风险传导链' : 'EVENT 01 · 资金图谱',
+          kicker: isGeopolitics ? '01 · 突发事件如何向全球市场传导？' : '01 · 今日盘面核心资金变量是什么？',
+          bigHeadline: isGeopolitics ? '【待填】核心地缘与安全冲击标题' : '【待填】核心流动性事件标题',
           subTag: '【待填】隔夜资金动向 × 市场成交额背景',
           flows: [
             { from: '外围科技/权重', pct: fmtPct(marketBoard.usIndices[0].changePct) },
             { from: '亚太/大宗联动', pct: fmtPct(marketBoard.asiaIndices[0].changePct) },
             { from: 'A 股场内量能', pct: '待填昨日成交额' },
           ],
-          funnelLabel: '核心资金焦点\n【待填充】',
+          funnelLabel: isGeopolitics ? '核心风险聚焦\n【待填充】' : '核心资金焦点\n【待填充】',
           bigStatText: '待填关键指标',
           bigStatColor: '#059669',
           ashareContext: '【待填充】结合昨日涨跌停家数与成交额变化客观交代情绪背景',
@@ -359,11 +384,13 @@ export function buildEpisodeManifest(input: CreateEpisodeInput): EpisodeManifest
           bottomCaption: '【待填充】一句客观纪律总结（不含主观涨跌断言）',
           actionRule: '开盘前 30 分钟先观察量能与承接变化 · 控制节奏、忌盲目追高',
         },
-      },
-      {
-        id: 'v2-04-spotlight',
+      };
+    }
+
+    if (bp.kind === 'event_dual_spotlight') {
+      return {
+        ...baseMeta,
         kind: 'event_dual_spotlight',
-        durationFrames: 150,
         title: '事件 02 双焦聚光切分：【待填景气逻辑 vs 风险对照】',
         subtitle: '先聚焦左侧中期景气线索 → 再切右侧兑现风险提示',
         editorialCraft: 'Focus-and-Dim 局部压暗切分 + 物理审慎印章',
@@ -391,108 +418,276 @@ export function buildEpisodeManifest(input: CreateEpisodeInput): EpisodeManifest
           footerLine2: '但情绪承压阶段不宜盲目追高',
           objectiveTakeaway: '规律总结：景气逻辑可跟踪观察，但在市场承压环境下不宜盲目追高',
         },
-      },
-      {
-        id: 'v2-05-robot',
+      };
+    }
+
+    if (bp.kind === 'event_timeline') {
+      return {
+        ...baseMeta,
         kind: 'event_timeline',
-        durationFrames: 150,
-        title: '事件 03 产业催化时间轴：【待填充近期关键节点】',
-        subtitle: '按时间顺序列出产业催化节点 × 提示缩量一致分歧风险',
+        title: isGeopolitics
+          ? '局势演进时间轴：【待填充关键安全与外交通报节点】'
+          : '事件 03 产业催化时间轴：【待填充近期关键节点】',
+        subtitle: '按时间顺序列出核心演进节点 × 提示情绪波动与分歧风险',
         editorialCraft: '去框化悬浮时间条 + 保守节奏提示横幅',
-        focusGoal: '理清产业催化先后顺序，提示一致预期下的分歧风险',
+        focusGoal: '理清事件先后顺序，提示一致预期下的分歧风险',
         data: {
-          headerTag: 'EVENT 03 · 催化节奏',
-          kicker: '03 · 产业催化时间轴梳理',
-          headline: '催化节点明确，缩量期忌追一致',
+          headerTag: isGeopolitics ? 'TIMELINE · 局势脉络' : 'EVENT 03 · 催化节奏',
+          kicker: isGeopolitics ? '03 · 关键事件节点梳理' : '03 · 产业催化时间轴梳理',
+          headline: isGeopolitics ? '关键节点密集，密切跟踪后续落地' : '催化节点明确，缩量期忌追一致',
           milestones: [
-            { num: '节点 1', desc: '【待填】近期产业发布/政策观察窗口' },
-            { num: '节点 2', desc: '【待填】核心重点催化事件日期', highlight: true },
-            { num: '节点 3', desc: '【待填】中长期落地验证周期' },
+            { num: '节点 1', desc: '【待填】第一阶段关键事件或表态' },
+            { num: '节点 2', desc: '【待填】核心重点观察窗口', highlight: true },
+            { num: '节点 3', desc: '【待填】后续市场验证与风险出清期' },
           ],
-          bannerHeadline: '催化节点可跟踪 · 缩量忌追高开一致',
-          bannerSubline: '【待填】板块前排情绪参考（注意兑现分歧风险）',
-          tacticalWord: '产业催化节点密集可跟踪，但缩量博弈下高开一致易分歧，操作宜偏保守观察',
+          bannerHeadline: '关键节点可跟踪 · 缩量忌追情绪一致',
+          bannerSubline: '【待填】核心观察指标（注意波动与分歧风险）',
+          tacticalWord: '关键催化与风险节点密集，操作宜偏保守观察、以量能承接为锚',
         },
-      },
-      {
-        id: 'v2-06-verdict',
-        kind: 'verdict_scenario',
-        durationFrames: 240,
-        title: '客观规律总览 × 10:00 分化双情景推演',
-        subtitle: '支撑线索与承压风险客观对照 × 强承接/弱震荡双情景分支（不作主观涨跌断言）',
-        editorialCraft: '10:00 量能观察窗双路径分叉图 + 零遮挡标注',
-        focusGoal: '客观总结市场多空因素与两种演化情景，守住审慎保守的研判边界',
+      };
+    }
+
+    if (bp.kind === 'text_summary_board') {
+      return {
+        ...baseMeta,
+        kind: 'text_summary_board',
+        title: `${dateLabel} 一图全景纯文字汇总`,
+        subtitle: '整页滑入 + 动态风格令牌排版 + 异动涨跌幅自动高亮',
+        editorialCraft: '动态 StylePack 驱动的极简大字号全景汇总卡片',
+        focusGoal: '3 秒截图收藏当日全盘要点，强化完播与复看价值',
         data: {
-          headerTag: 'SUMMARY · 客观规律',
-          title: `${dateLabel} 盘前客观规律梳理`,
-          bullsHeading: '▲ 客观支撑线索',
-          bearsHeading: '▼ 客观承压风险',
-          bulls: [
-            '【待填】核心产业景气度与中期逻辑线索',
-            '【待填】近期密集催化节点与资金关注点',
-            `A50 盘前定位 ${fmtPct(marketBoard.a50Hero.changePct)}，观察早盘承接强度`,
+          theme: 'dark',
+          safeInset: true,
+          headerTag: `${dateLabel} · 全景汇总`,
+          title: `${dateLabel} ${isGeopolitics ? '专题核心汇总' : '盘前全景汇总'}`,
+          subtitleCue: `${recipe.label} · 截图留存观察清单`,
+          anomalyThresholdPct: 2.5,
+          sections: [
+            {
+              id: 'sec-macro',
+              indexLabel: '01',
+              title: '外盘与大宗核心脉络',
+              accentColor: resolvedStyleDef.tokens.accentPrimary,
+              enterFrame: 0,
+              rows: [
+                {
+                  label: '隔夜美股',
+                  text: `纳指 ${fmtPct(marketBoard.usIndices[0].changePct)}，费半 ${fmtPct(marketBoard.usIndices[1].changePct)}`,
+                  highlightAnomalies: true,
+                },
+                {
+                  label: '早盘亚太',
+                  text: `韩国 KOSPI ${fmtPct(marketBoard.asiaIndices[0].changePct)}，日经225 ${fmtPct(marketBoard.asiaIndices[1].changePct)}`,
+                  highlightAnomalies: true,
+                },
+                {
+                  label: '富时 A50',
+                  text: `当前 ${fmtPct(marketBoard.a50Hero.changePct)}，重点盯 10:00 前 30 分钟量能承接`,
+                  highlightAnomalies: true,
+                },
+              ],
+            },
+            {
+              id: 'sec-focus',
+              indexLabel: '02',
+              title: isGeopolitics ? '局势与安全主线观察' : '当日主线与风险对照',
+              accentColor: resolvedStyleDef.tokens.accentSecondary,
+              enterFrame: 0,
+              bullets: [
+                { text: '【待填】核心正面催化 / 景气观察主线 1' },
+                { text: '【待填】核心风险 / 公告澄清 / 外部扰动 2' },
+              ],
+              analysis: {
+                label: '客观纪律',
+                text: '以开盘前 30 分钟量能承接为观察锚点，不作主观涨跌断言，仅供信息参考。',
+              },
+            },
           ],
-          bears: [
-            `隔夜美股：纳指 ${fmtPct(marketBoard.usIndices[0].changePct)} / 费半 ${fmtPct(marketBoard.usIndices[1].changePct)}`,
-            `亚太联动：日经 ${fmtPct(marketBoard.asiaIndices[1].changePct)} / 韩股 ${fmtPct(marketBoard.asiaIndices[0].changePct)}`,
-            '【待填】场内缩量/跌停余震/公告澄清等风险因素',
-          ],
-          scenarioHeading: `${dateLabel} 早盘双情景演化对照（10:00 前30分钟量能为分水岭）`,
-          openingLabel: '开盘消化外盘波动',
-          pivotLabel: '10:00 量能观察窗',
-          steadyBranchLabel: '情景 A：放量承接稳住 → 局部结构轮动',
-          weakBranchLabel: '情景 B：缩量延续 → 偏防守弱震荡',
-          scenarioTimeLabels: ['09:30', '10:00', '11:30', '14:00', '15:00'],
-          scenarioBase: [a50Open, pivotVal],
-          scenarioSteady: steadyPath,
-          scenarioWeak: weakPath,
-          verdictHeadline: '多空信号交织 · 盘前宜偏谨慎观察',
-          verdictAction: '以 10:00 量能承接为锚点，景气主线可跟踪但不宜盲目追高',
-          disclaimer: '客观市场规律梳理 · 仅供信息参考，不构成任何投资建议',
+          footerNote: '客观市场规律梳理 · 仅供信息参考，不构成投资建议',
         },
+      };
+    }
+
+    // Default: verdict_scenario
+    return {
+      ...baseMeta,
+      kind: 'verdict_scenario',
+      title: '客观规律总览 × 10:00 分化双情景推演',
+      subtitle: '支撑线索与承压风险客观对照 × 强承接/弱震荡双情景分支（不作主观涨跌断言）',
+      editorialCraft: '10:00 量能观察窗双路径分叉图 + 零遮挡标注',
+      focusGoal: '客观总结市场多空因素与两种演化情景，守住审慎保守的研判边界',
+      data: {
+        headerTag: 'SUMMARY · 客观规律',
+        title: `${dateLabel} 盘前客观规律梳理`,
+        bullsHeading: '▲ 客观支撑线索',
+        bearsHeading: '▼ 客观承压风险',
+        bulls: [
+          '【待填】核心产业景气度与中期逻辑线索',
+          '【待填】近期密集催化节点与资金关注点',
+          `A50 盘前定位 ${fmtPct(marketBoard.a50Hero.changePct)}，观察早盘承接强度`,
+        ],
+        bears: [
+          `隔夜美股：纳指 ${fmtPct(marketBoard.usIndices[0].changePct)} / 费半 ${fmtPct(marketBoard.usIndices[1].changePct)}`,
+          `亚太联动：日经 ${fmtPct(marketBoard.asiaIndices[1].changePct)} / 韩股 ${fmtPct(marketBoard.asiaIndices[0].changePct)}`,
+          '【待填】场内缩量/跌停余震/公告澄清等风险因素',
+        ],
+        scenarioHeading: `${dateLabel} 早盘双情景演化对照（10:00 前30分钟量能为分水岭）`,
+        openingLabel: '开盘消化外盘波动',
+        pivotLabel: '10:00 量能观察窗',
+        steadyBranchLabel: '情景 A：放量承接稳住 → 局部结构轮动',
+        weakBranchLabel: '情景 B：缩量延续 → 偏防守弱震荡',
+        scenarioTimeLabels: ['09:30', '10:00', '11:30', '14:00', '15:00'],
+        scenarioBase: [a50Open, pivotVal],
+        scenarioSteady: steadyPath,
+        scenarioWeak: weakPath,
+        verdictHeadline: '多空信号交织 · 盘前宜偏谨慎观察',
+        verdictAction: '以 10:00 量能承接为锚点，景气主线可跟踪但不宜盲目追高',
+        disclaimer: '客观市场规律梳理 · 仅供信息参考，不构成任何投资建议',
       },
-    ],
+    };
+  });
+
+  const resolvedTitle =
+    input.title?.trim() ||
+    (isGeopolitics
+      ? `${dateLabel} 突发地缘与安全专题`
+      : `${dateLabel} 盘前一览（${resolvedStyleDef.label}）`);
+
+  const tags =
+    input.tags && input.tags.length > 0
+      ? Array.from(new Set(input.tags.map((t) => t.trim()).filter(Boolean)))
+      : [...recipe.defaultTags];
+
+  return {
+    schemaVersion: 2,
+    id: episodeId,
+    date,
+    title: resolvedTitle,
+    seriesTitle: `${dateLabel} ${isGeopolitics ? '专题简报' : '盘前一览'}`,
+    description: `${dateLabel} 基于配方「${recipe.label}」与风格包「${resolvedStyleDef.label} (${pinnedStylePack})」生成的版本隔离剧集。`,
+    spec: {
+      width: 1080,
+      height: 1920,
+      fps: 30,
+      bpm: recipe.defaultBpm,
+    },
+    audio: {
+      mood: recipe.defaultAudioMood,
+      audioLogo: true,
+    },
+    stylePack: pinnedStylePack,
+    metadata: {
+      status: 'draft',
+      category: input.category?.trim() || recipe.category,
+      tags,
+      recipeId: recipe.id,
+      theme: resolvedStyleDef.tokens.mode,
+      versionTag: resolvedStyleDef.label,
+      sourceSummary: market
+        ? `${market.dataSources.join(' + ')} 交叉核验 ${date} 全球实盘日K与48点全天分时`
+        : `${date} 初始脚手架（尚未注入实盘核验数据，请先运行 fetch-market-data.ts）`,
+      createdAt: nowIso,
+      verifiedAt: market?.fetchedAt,
+      dataSources: market ? market.dataSources : ['待采集（Yahoo Finance + 新浪财经）'],
+    },
+    scenes,
   };
+}
+
+export function assertTargetNotFrozen(
+  targetEpisodeJsonPath: string,
+  allowUnfreezeOverwrite = false
+): void {
+  if (!fs.existsSync(targetEpisodeJsonPath)) return;
+  try {
+    const existing = JSON.parse(fs.readFileSync(targetEpisodeJsonPath, 'utf-8')) as EpisodeManifest;
+    if (isEpisodeFrozen(existing) && !allowUnfreezeOverwrite) {
+      throw new Error(
+        `写入被拦截：目标剧集 "${existing.id}" 已处于冻结归档状态（status=frozen），禁止覆写历史归档！请使用新 --id 创建新剧集，或使用 freeze-episode.ts --fork 派生新草稿。`
+      );
+    }
+  } catch (err) {
+    if (err instanceof Error && err.message.includes('写入被拦截')) {
+      throw err;
+    }
+  }
 }
 
 interface CreateCliArgs {
   date: string;
+  id?: string;
   marketPath?: string;
   hookId?: string;
+  recipeId?: string;
+  stylePack?: string;
+  category?: string;
+  tags?: string[];
+  title?: string;
   outPath?: string;
   force: boolean;
+  unfreezeOverwrite: boolean;
 }
 
 function parseCliArgs(argv: string[]): CreateCliArgs {
   let date = formatLocalDate();
+  let id: string | undefined;
   let marketPath: string | undefined;
   let hookId: string | undefined;
+  let recipeId: string | undefined;
+  let stylePack: string | undefined;
+  let category: string | undefined;
+  let tags: string[] | undefined;
+  let title: string | undefined;
   let outPath: string | undefined;
   let force = false;
+  let unfreezeOverwrite = false;
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--date' && argv[i + 1]) {
       date = argv[++i];
+    } else if (arg === '--id' && argv[i + 1]) {
+      id = argv[++i];
     } else if (arg === '--market' && argv[i + 1]) {
       marketPath = argv[++i];
     } else if (arg === '--hook' && argv[i + 1]) {
       hookId = argv[++i];
+    } else if (arg === '--recipe' && argv[i + 1]) {
+      recipeId = argv[++i];
+    } else if (arg === '--style' && argv[i + 1]) {
+      stylePack = argv[++i];
+    } else if (arg === '--category' && argv[i + 1]) {
+      category = argv[++i];
+    } else if (arg === '--tags' && argv[i + 1]) {
+      tags = argv[++i]
+        .split(',')
+        .map((t) => t.trim())
+        .filter(Boolean);
+    } else if (arg === '--title' && argv[i + 1]) {
+      title = argv[++i];
     } else if (arg === '--out' && argv[i + 1]) {
       outPath = argv[++i];
     } else if (arg === '--force') {
       force = true;
+    } else if (arg === '--unfreeze-overwrite') {
+      unfreezeOverwrite = true;
     } else if (arg === '--help' || arg === '-h') {
       console.log(
         [
-          '用法: bun scripts/create-episode.ts --date YYYY-MM-DD [选项]',
+          '用法: npm run episode:new -- --date YYYY-MM-DD [选项]',
           '',
           '选项:',
-          '  --date YYYY-MM-DD   节目日期（默认今天）',
-          '  --market <path>     已核验的 market_verified.json 路径（自动灌入第 2 幕实盘数据）',
-          '  --hook <hookId>     首屏钩子 ID（来自 assets/hooks/manifest.json，默认 defaultHookId）',
-          '  --out <path>        输出路径（默认 episodes/<date>/episode.json）',
-          '  --force             若目标 episode.json 已存在则强制覆盖',
+          '  --date YYYY-MM-DD       节目日期（默认今天）',
+          '  --id <episodeId>        自定义剧集目录 ID（如 2026-11-29-iran-alert，默认等于 date）',
+          '  --recipe <recipeId>     节目配方（morning-brief-classic | morning-brief-v4 | breaking-geopolitics）',
+          '  --style <stylePack>     动态风格包（obsidian-terminal@1 | vox-editorial@1 | alert-crimson@1 | clean-white-card@1）',
+          '  --category <name>       剧集分类（morning-brief | geopolitics | deep-dive）',
+          '  --tags <a,b,c>          逗号分隔题材标签（如 伊朗,原油,安全）',
+          '  --title <text>          自定义剧集标题',
+          '  --market <path>         已核验的 market_verified.json 路径',
+          '  --hook <hookId>         首屏钩子 ID（来自 assets/hooks/manifest.json）',
+          '  --out <path>            输出路径（默认 episodes/<id>/episode.json）',
+          '  --force                 若草稿已存在则允许覆盖（仍自动保护 frozen 冻结剧集）',
         ].join('\n')
       );
       process.exit(0);
@@ -503,7 +698,20 @@ function parseCliArgs(argv: string[]): CreateCliArgs {
     throw new Error(`--date 必须为 YYYY-MM-DD 格式，收到: "${date}"`);
   }
 
-  return { date, marketPath, hookId, outPath, force };
+  return {
+    date,
+    id,
+    marketPath,
+    hookId,
+    recipeId,
+    stylePack,
+    category,
+    tags,
+    title,
+    outPath,
+    force,
+    unfreezeOverwrite,
+  };
 }
 
 function runCli(): void {
@@ -537,21 +745,30 @@ function runCli(): void {
     verifiedMarket = JSON.parse(fs.readFileSync(marketAbs, 'utf-8')) as VerifiedMarketBundle;
   }
 
-  // 3. Check output target
-  const outRel = args.outPath ?? path.join('episodes', args.date, 'episode.json');
+  // 3. Check output target & frozen archive write protection
+  const folderId = args.id?.trim() || args.date;
+  const outRel = args.outPath ?? path.join('episodes', folderId, 'episode.json');
   const outAbs = path.resolve(process.cwd(), outRel);
+  assertTargetNotFrozen(outAbs, args.unfreezeOverwrite);
   if (fs.existsSync(outAbs) && !args.force) {
-    throw new Error(`目标文件已存在：${outAbs}（如需覆盖请显式添加 --force）`);
+    throw new Error(`目标文件已存在：${outAbs}（如需覆盖草稿请显式添加 --force）`);
   }
 
   // 4. Build manifest & write
   const episode = buildEpisodeManifest({
     date: args.date,
+    id: folderId,
     hook: selectedHook,
     market: verifiedMarket,
+    recipeId: args.recipeId,
+    stylePack: args.stylePack,
+    category: args.category,
+    tags: args.tags,
+    title: args.title,
   });
 
   fs.mkdirSync(path.dirname(outAbs), { recursive: true });
+  fs.mkdirSync(path.join(path.dirname(outAbs), 'assets'), { recursive: true });
   fs.writeFileSync(outAbs, `${JSON.stringify(episode, null, 2)}\n`, 'utf-8');
 
   // 5. Self-validate immediately
@@ -561,28 +778,15 @@ function runCli(): void {
   });
 
   console.log('============================================================');
-  console.log(`✅ 已生成节目脚手架: ${outAbs}`);
+  console.log(`✅ 已生成版本隔离节目脚手架: ${outAbs}`);
+  console.log(`   - 节目配方: ${episode.metadata?.recipeId} | 动态风格: ${episode.stylePack}`);
+  console.log(`   - 分类标签: ${episode.metadata?.category} · [${(episode.metadata?.tags ?? []).join(', ')}]`);
   console.log(`   - 首屏钩子: ${selectedHook.id} (${selectedHook.label})`);
-  console.log(
-    `   - 市场数据: ${verifiedMarket ? `已灌入实盘核验数据 (${args.marketPath})` : '安全占位模板（待替换实盘）'}`
-  );
   console.log(
     `   - 初始质检: ${report.ok ? '✅ 通过（0 Error）' : `❌ 发现 ${report.errors.length} 项错误`} | 警告: ${report.warnings.length}`
   );
   console.log('------------------------------------------------------------');
-  console.log('下一步操作建议：');
-  if (!verifiedMarket) {
-    console.log(`  1. 拉取并核验实盘数据: bun scripts/fetch-market-data.ts --date ${args.date}`);
-    console.log(
-      `  2. 核对 episodes/${args.date}/market_audit.md 后重新注入: bun scripts/create-episode.ts --date ${args.date} --market episodes/${args.date}/market_verified.json --force`
-    );
-    console.log('  3. 填充第 3~5 幕事件文案与配图，更新第 6 幕客观支撑/承压要点');
-    console.log(`  4. 运行上线前红线质检: bun scripts/validate-episode.ts ${outRel}`);
-  } else {
-    console.log(`  1. 核对 episodes/${args.date}/market_audit.md 中的跨源校验与异动过滤结果`);
-    console.log('  2. 填充第 2 幕消息面归因与第 3~5 幕事件文案/配图，完善第 6 幕多空要点');
-    console.log(`  3. 运行上线前红线质检: bun scripts/validate-episode.ts ${outRel}`);
-  }
+  console.log(`定稿后冻结归档: npm run episode:freeze -- ${outRel}`);
   console.log('============================================================');
 }
 

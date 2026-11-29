@@ -538,9 +538,101 @@ export type EpisodeSceneKind =
   | 'v3_action_cheatsheet'
   | 'text_summary_board';
 
+export type EpisodeStatus = 'draft' | 'frozen' | 'archived';
+
+export type StyleBackdropMode =
+  | 'obsidian_grid'
+  | 'paper_grain'
+  | 'radial_glow'
+  | 'clean_flat'
+  | 'crimson_radar';
+
+export type StyleEnterMotion = 'slide_up' | 'snap_cut' | 'spring_pop' | 'fade_glide';
+
+export type StyleTransitionMotion = 'light_blade' | 'flash_white' | 'wipe_left' | 'hard_cut';
+
+export type StyleEmphasisFx = 'glow_pulse' | 'stamp_slam' | 'underline_sweep';
+
+export interface StyleVisualTokens {
+  mode: 'dark' | 'light';
+  canvasBg: string;
+  canvasBgAlt: string;
+  gridColor: string;
+  surfaceCard: string;
+  surfaceElevated: string;
+  borderSubtle: string;
+  borderStrong: string;
+  textPrimary: string;
+  textSecondary: string;
+  textMuted: string;
+  accentPrimary: string;
+  accentSecondary: string;
+  accentGold: string;
+  marketUp: string;
+  marketDown: string;
+  progressBg: string;
+  progressFill: string;
+  fontDisplay: string;
+  fontBody: string;
+  fontMono: string;
+  cardRadius: number;
+  backdropStyle: StyleBackdropMode;
+}
+
+export interface StyleMotionGrammar {
+  enterStyle: StyleEnterMotion;
+  transitionStyle: StyleTransitionMotion;
+  enterDurationFrames: number;
+  paceMultiplier: number;
+  emphasisFx: StyleEmphasisFx;
+}
+
+export interface StyleLayoutPreset {
+  safeInset: {
+    top: number;
+    right: number;
+    bottom: number;
+    left: number;
+  };
+  headerStyle: 'minimal_pill' | 'terminal_bar' | 'editorial_masthead' | 'none';
+  density: 'compact' | 'balanced' | 'spacious';
+}
+
+export interface StylePackDefinition {
+  id: string;
+  version: number;
+  label: string;
+  description: string;
+  frozen?: boolean;
+  tokens: StyleVisualTokens;
+  motion: StyleMotionGrammar;
+  layout: StyleLayoutPreset;
+}
+
+export interface StylePackOverride {
+  tokens?: Partial<StyleVisualTokens>;
+  motion?: Partial<StyleMotionGrammar>;
+  layout?: {
+    safeInset?: Partial<StyleLayoutPreset['safeInset']>;
+    headerStyle?: StyleLayoutPreset['headerStyle'];
+    density?: StyleLayoutPreset['density'];
+  };
+}
+
+export interface EpisodeFreezeLock {
+  frozenAt: string;
+  manifestSha256: string;
+  engineSchemaVersion: number;
+  lockedStylePack: string;
+  /** Maps scene.id -> `${scene.kind}@${resolvedVersion}` */
+  lockedRenderers: Record<string, string>;
+}
+
 export interface EpisodeSceneBase {
   id: string;
   kind: EpisodeSceneKind;
+  /** Optional explicit renderer plugin version (defaults to 1 for full backward compatibility) */
+  rendererVersion?: number;
   durationFrames: number;
   title: string;
   subtitle: string;
@@ -548,6 +640,10 @@ export interface EpisodeSceneBase {
   focusGoal: string;
   /** Optional concise Chinese anchor narration script for TTS voiceover */
   narration?: string;
+  /** Optional scene-level dynamic style pack reference (e.g. "alert-crimson@1") */
+  stylePack?: string;
+  /** Optional scene-level visual/motion/layout token overrides */
+  styleOverrides?: StylePackOverride;
 }
 
 export type EpisodeScene =
@@ -582,6 +678,12 @@ export interface EpisodeManifest {
   spec: EpisodeSpec;
   scenes: EpisodeScene[];
   audio?: EpisodeAudioConfig;
+  /** Optional episode-level dynamic StylePack ref (e.g. "obsidian-terminal@1") */
+  stylePack?: string;
+  /** Optional episode-level StylePack token/motion/layout overrides */
+  styleOverrides?: StylePackOverride;
+  /** Immutable snapshot integrity lock created by freeze-episode.ts */
+  freezeLock?: EpisodeFreezeLock;
   metadata?: {
     sourceSummary?: string;
     createdAt?: string;
@@ -590,6 +692,12 @@ export interface EpisodeManifest {
     allowNoHook?: boolean;
     theme?: 'dark' | 'light';
     versionTag?: string;
+    status?: EpisodeStatus;
+    category?: string;
+    tags?: string[];
+    recipeId?: string;
+    forkedFrom?: string;
+    exportedUrl?: string;
   };
 }
 
@@ -611,6 +719,11 @@ export interface EpisodeListItem {
   hasNarration?: boolean;
   hasVoiceover?: boolean;
   versionTag?: string;
+  status?: EpisodeStatus;
+  category?: string;
+  tags?: string[];
+  stylePack?: string;
+  recipeId?: string;
 }
 
 export interface LoadedEpisodeAssets {

@@ -24,6 +24,15 @@ import {
   warmCloudUploaders,
 } from './src/server/cloudVideoShare';
 import { renderStandaloneMobilePlayerHtml } from './src/server/mobilePlayerHtml';
+import { defaultSceneRegistry } from './src/video/engine/scenes/index';
+import { defaultStylePackRegistry } from './src/video/engine/styles';
+import { listBuiltinRecipes } from './src/video/engine/recipes';
+import {
+  forkEpisodeManifest,
+  freezeEpisodeManifest,
+  isEpisodeFrozen,
+  verifyFrozenEpisodeIntegrity,
+} from './src/video/engine/freeze';
 
 const execFileAsync = promisify(execFile);
 const PORT = Number(process.env.PORT || 3000);
@@ -730,6 +739,11 @@ async function startServer() {
             hasNarration,
             hasVoiceover,
             versionTag: episode.metadata?.versionTag,
+            status: episode.metadata?.status ?? (episode.freezeLock ? 'frozen' : 'draft'),
+            category: episode.metadata?.category,
+            tags: episode.metadata?.tags,
+            stylePack: episode.stylePack,
+            recipeId: episode.metadata?.recipeId,
           });
         } catch {
           // Skip malformed episode.json files without failing the list endpoint
@@ -746,6 +760,15 @@ async function startServer() {
       const message = err instanceof Error ? err.message : 'Failed to list episodes';
       res.status(500).json({ error: message });
     }
+  });
+
+  // Expose unified pipeline catalog: versioned scene renderers, dynamic StylePacks, and recipes
+  app.get('/api/pipeline/catalog', (_req, res) => {
+    res.json({
+      scenes: defaultSceneRegistry.list(),
+      stylePacks: defaultStylePackRegistry.list(),
+      recipes: listBuiltinRecipes(),
+    });
   });
 
   // Load a single dynamic episode manifest by id
@@ -769,7 +792,7 @@ async function startServer() {
     }
   });
 
-  // Save/update a dynamic episode manifest by id
+  // Save/update a dynamic episode manifest by id (strictly protects frozen archives with HTTP 409)
   app.post('/api/episodes/:id', (req, res) => {
     const id = String(req.params.id || '');
     if (!isValidEpisodeId(id)) {
@@ -783,6 +806,15 @@ async function startServer() {
     }
 
     try {
+      const existing = loadEpisodeManifest(id);
+      if (isEpisodeFrozen(existing)) {
+        res.status(409).json({
+          code: 'FROZEN_EPISODE_PROTECTED',
+          error: `剧集 "${id}" 已冻结归档，禁止直接覆写。请调用 /api/episodes/${id}/fork 派生新草稿。`,
+        });
+        return;
+      }
+
       const targetDir = path.join(episodesRootDir, id);
       fs.mkdirSync(targetDir, { recursive: true });
       const manifest: EpisodeManifest = {
@@ -797,6 +829,78 @@ async function startServer() {
       res.json({ ok: true, id });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to save episode';
+      res.status(500).json({ error: message });
+    }
+  });
+
+  // Freeze an episode manifest in-place with SHA-256 integrity & pinned renderers/stylePack
+  app.post('/api/episodes/:id/freeze', (req, res) => {
+    const id = String(req.params.id || '');
+    if (!isValidEpisodeId(id)) {
+      res.status(400).json({ error: 'Invalid episode id' });
+      return;
+    }
+    try {
+      const existing = loadEpisodeManifest(id);
+      if (!existing) {
+        res.status(404).json({ error: `Episode "${id}" not found` });
+        return;
+      }
+      if (isEpisodeFrozen(existing)) {
+        const check = verifyFrozenEpisodeIntegrity(existing, {
+          sceneRegistry: defaultSceneRegistry,
+          styleRegistry: defaultStylePackRegistry,
+        });
+        res.json({ ok: check.ok, alreadyFrozen: true, id, freezeLock: existing.freezeLock, integrity: check });
+        return;
+      }
+      const frozen = freezeEpisodeManifest(existing, {
+        sceneRegistry: defaultSceneRegistry,
+        styleRegistry: defaultStylePackRegistry,
+      });
+      fs.writeFileSync(
+        getEpisodeManifestPath(id),
+        `${JSON.stringify(frozen, null, 2)}\n`,
+        'utf-8'
+      );
+      res.json({ ok: true, id, freezeLock: frozen.freezeLock });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to freeze episode';
+      res.status(500).json({ error: message });
+    }
+  });
+
+  // Fork any existing or frozen episode into a clean editable draft
+  app.post('/api/episodes/:id/fork', (req, res) => {
+    const sourceId = String(req.params.id || '');
+    const newId = typeof req.body?.newId === 'string' ? req.body.newId.trim() : '';
+    const newDate =
+      typeof req.body?.newDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.body.newDate)
+        ? req.body.newDate
+        : new Date().toISOString().slice(0, 10);
+    const stylePack = typeof req.body?.stylePack === 'string' ? req.body.stylePack.trim() : undefined;
+
+    if (!isValidEpisodeId(sourceId) || !isValidEpisodeId(newId)) {
+      res.status(400).json({ error: 'Invalid sourceId or newId' });
+      return;
+    }
+    try {
+      const source = loadEpisodeManifest(sourceId);
+      if (!source) {
+        res.status(404).json({ error: `Source episode "${sourceId}" not found` });
+        return;
+      }
+      const targetPath = getEpisodeManifestPath(newId);
+      if (fs.existsSync(targetPath)) {
+        res.status(409).json({ error: `Target episode "${newId}" already exists` });
+        return;
+      }
+      const forked = forkEpisodeManifest(source, { newId, newDate, stylePack });
+      fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+      fs.writeFileSync(targetPath, `${JSON.stringify(forked, null, 2)}\n`, 'utf-8');
+      res.json({ ok: true, id: newId, forkedFrom: sourceId, episode: forked });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to fork episode';
       res.status(500).json({ error: message });
     }
   });

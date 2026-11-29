@@ -32,6 +32,7 @@ input[type="range"].studio-scrubber {
 input[type="range"].studio-scrubber::-webkit-slider-runnable-track {
   height: 6px;
   border-radius: 3px;
+  background: #e5e5e5;
 }
 
 input[type="range"].studio-scrubber::-webkit-slider-thumb {

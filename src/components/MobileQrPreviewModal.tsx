@@ -72,7 +72,9 @@ interface MobileTunnelSnapshot {
 
 interface MobileQrPreviewModalProps {
   isOpen: boolean;
-  onClose: () => void;
+  onClose?: () => void;
+  inline?: boolean;
+  onOpenExport?: () => void;
   activeTab: UnifiedVideoTabItem;
   allTabs: UnifiedVideoTabItem[];
   onSelectTab: (tab: UnifiedVideoTabItem) => void;
@@ -110,6 +112,8 @@ function mergeCloudChannels(
 export const MobileQrPreviewModal: React.FC<MobileQrPreviewModalProps> = ({
   isOpen,
   onClose,
+  inline = false,
+  onOpenExport,
   activeTab,
   allTabs,
   onSelectTab,
@@ -119,6 +123,7 @@ export const MobileQrPreviewModal: React.FC<MobileQrPreviewModalProps> = ({
   intelImages,
   episodes,
 }) => {
+  const activeOpen = inline || isOpen;
   const [tunnelState, setTunnelState] = useState<MobileTunnelSnapshot>({
     status: 'idle',
     url: null,
@@ -150,11 +155,15 @@ export const MobileQrPreviewModal: React.FC<MobileQrPreviewModalProps> = ({
   const [elapsedSec, setElapsedSec] = useState<number>(0);
   const [lastGenSec, setLastGenSec] = useState<number | null>(null);
 
+  const [statusLoading, setStatusLoading] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [copied, setCopied] = useState(false);
 
   const localBlobUrlRef = useRef<string | null>(null);
   const previewKey = buildMobilePreviewKey(activeTab.projectMode, activeTab.episodeId);
+  const previewKeyRef = useRef<string>(previewKey);
+  previewKeyRef.current = previewKey;
+  const autoPublishedKeysRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     return () => {
@@ -209,7 +218,7 @@ export const MobileQrPreviewModal: React.FC<MobileQrPreviewModalProps> = ({
   }, [customOrigin]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!activeOpen) return;
     let cancelled = false;
     fetch('/api/mobile-tunnel/status', { cache: 'no-store' })
       .then((res) => (res.ok ? parseJsonResponseSafe<MobileTunnelSnapshot>(res) : null))
@@ -220,16 +229,18 @@ export const MobileQrPreviewModal: React.FC<MobileQrPreviewModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [isOpen]);
+  }, [activeOpen]);
 
   // Load existing MP4 & disk-cached direct-MP4 channels (<0.1s instant hit)
   useEffect(() => {
-    if (!isOpen) return;
+    if (!activeOpen) return;
     let cancelled = false;
+    const reqKey = previewKey;
     if (localBlobUrlRef.current) {
       URL.revokeObjectURL(localBlobUrlRef.current);
       localBlobUrlRef.current = null;
     }
+    setStatusLoading(true);
     setMp4Ready(false);
     setMp4SizeMb('');
     setMp4Dims(null);
@@ -241,7 +252,7 @@ export const MobileQrPreviewModal: React.FC<MobileQrPreviewModalProps> = ({
     setWorkProgress(0);
     setLastGenSec(null);
 
-    fetch(`/api/mobile-preview/${encodeURIComponent(previewKey)}/status`, { cache: 'no-store' })
+    fetch(`/api/mobile-preview/${encodeURIComponent(reqKey)}/status`, { cache: 'no-store' })
       .then((res) =>
         res.ok
           ? parseJsonResponseSafe<{
@@ -256,34 +267,79 @@ export const MobileQrPreviewModal: React.FC<MobileQrPreviewModalProps> = ({
           : null
       )
       .then((data) => {
-        if (cancelled || !data) return;
-        if (data.ready) {
+        if (cancelled || previewKeyRef.current !== reqKey) return;
+        if (data?.ready) {
           setMp4Ready(true);
           setMp4SizeMb(((data.sizeBytes ?? 0) / (1024 * 1024)).toFixed(2));
           setMp4Dims(
             data.width && data.height ? { width: data.width, height: data.height } : null
           );
           setMp4DownloadUrl(
-            data.downloadUrl || `/api/mobile-preview/${encodeURIComponent(previewKey)}/download`
+            data.downloadUrl || `/api/mobile-preview/${encodeURIComponent(reqKey)}/download`
           );
           const list = mergeCloudChannels([], Array.isArray(data.cloudChannels) ? data.cloudChannels : []);
           setCloudChannels(list);
           setPendingBackups(Boolean(data.pendingBackups));
           if (list.length > 0) {
             setSelectedMode(list[0].id);
+          } else if (
+            (data.width ?? 0) >= 1080 &&
+            !autoPublishedKeysRef.current.has(reqKey)
+          ) {
+            // MP4 is already baked on disk; automatically sync cloud direct link so QR displays immediately
+            autoPublishedKeysRef.current.add(reqKey);
+            setWorking(true);
+            setWorkProgress(85);
+            setWorkPhase('正在自动同步本集纯 MP4 直链...');
+            fetch(`/api/mobile-preview/${encodeURIComponent(reqKey)}/publish-cloud`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ force: false }),
+            })
+              .then((pubRes) =>
+                pubRes.ok
+                  ? parseJsonResponseSafe<{
+                      ok?: boolean;
+                      channels?: CloudShareChannel[];
+                      pendingBackups?: boolean;
+                    }>(pubRes)
+                  : null
+              )
+              .then((pubJson) => {
+                if (cancelled || previewKeyRef.current !== reqKey) return;
+                if (pubJson?.channels && pubJson.channels.length > 0) {
+                  const merged = mergeCloudChannels([], pubJson.channels);
+                  setCloudChannels(merged);
+                  setSelectedMode(merged[0].id);
+                  setPendingBackups(Boolean(pubJson.pendingBackups));
+                  setWorkProgress(100);
+                  setWorkPhase('纯 MP4 直链已就绪，手机扫码直接全屏播放！');
+                }
+              })
+              .catch(() => {})
+              .finally(() => {
+                if (!cancelled && previewKeyRef.current === reqKey) {
+                  setWorking(false);
+                }
+              });
           }
         }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled && previewKeyRef.current === reqKey) {
+          setStatusLoading(false);
+        }
+      });
 
     return () => {
       cancelled = true;
     };
-  }, [isOpen, previewKey]);
+  }, [activeOpen, previewKey]);
 
   // Silently hydrate backup direct-MP4 routes (uguu / x0.at) in background without disturbing active QR
   useEffect(() => {
-    if (!isOpen || !pendingBackups || working) return;
+    if (!activeOpen || !pendingBackups || working) return;
     let cancelled = false;
     let attempts = 0;
     let timer = 0;
@@ -328,7 +384,7 @@ export const MobileQrPreviewModal: React.FC<MobileQrPreviewModalProps> = ({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [isOpen, pendingBackups, working, previewKey]);
+  }, [activeOpen, pendingBackups, working, previewKey]);
 
   const relativeMobilePath = useMemo(() => {
     if (mp4Ready) {
@@ -365,7 +421,7 @@ export const MobileQrPreviewModal: React.FC<MobileQrPreviewModalProps> = ({
   }, [activeCloudChannel, selectedMode, tunnelState.url, relativeMobilePath, customOrigin, cloudChannels]);
 
   useEffect(() => {
-    if (!isOpen || !previewUrl) {
+    if (!activeOpen || !previewUrl) {
       setQrDataUrl('');
       return;
     }
@@ -385,9 +441,9 @@ export const MobileQrPreviewModal: React.FC<MobileQrPreviewModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [isOpen, previewUrl]);
+  }, [activeOpen, previewUrl]);
 
-  if (!isOpen) return null;
+  if (!activeOpen) return null;
 
   const handleCopyUrl = async () => {
     if (!previewUrl) return;
@@ -760,40 +816,48 @@ export const MobileQrPreviewModal: React.FC<MobileQrPreviewModalProps> = ({
 
   const hasReadyCloudQr = cloudChannels.length > 0;
 
-  return (
-    <div
-      className="fixed inset-0 z-50 bg-neutral-950/60 backdrop-blur-xs flex items-center justify-center p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="mobile-qr-title"
-      onClick={onClose}
-    >
-      <div
-        className="bg-white border border-neutral-200 rounded-2xl w-full max-w-2xl max-h-[92vh] overflow-y-auto p-6 space-y-5 shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#C8342A]">
-              <Smartphone className="w-3.5 h-3.5" />
-              <span>手机扫码直看纯 MP4 原片（零跳转网页 · Cloudflare 边缘加速）</span>
-            </div>
-            <h2 id="mobile-qr-title" className="text-lg font-bold text-neutral-900 mt-1">
-              {activeTab.label}
-            </h2>
+  const content = (
+    <>
+      {/* Header */}
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#C8342A]">
+            <Smartphone className="w-3.5 h-3.5 shrink-0" />
+            <span>手机扫码直看纯 MP4 原片（零跳转网页 · Cloudflare 边缘加速）</span>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="关闭二维码窗口"
-            className="p-1.5 rounded-lg text-neutral-500 hover:bg-neutral-100"
+          <h2
+            id={inline ? 'mobile-qr-card-title' : 'mobile-qr-title'}
+            className="text-sm font-bold text-neutral-900 mt-0.5 truncate"
           >
-            <X className="w-4 h-4" />
-          </button>
+            {activeTab.label}
+          </h2>
         </div>
+        <div className="flex items-center gap-2 shrink-0">
+          {inline && onOpenExport && (
+            <button
+              type="button"
+              onClick={onOpenExport}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#C8342A] hover:bg-[#b02a21] text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>导出 MP4 成品</span>
+            </button>
+          )}
+          {!inline && onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="关闭二维码窗口"
+              className="p-1.5 rounded-lg text-neutral-500 hover:bg-neutral-100"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+      </div>
 
-        {/* Episode Tab Quick-Switcher */}
+      {/* Episode Tab Quick-Switcher (only inside standalone modal; inline mode uses right-column switcher card) */}
+      {!inline && (
         <div className="space-y-1.5">
           <div className="text-[11px] font-semibold text-neutral-500">切换剧集生成对应手机直看二维码</div>
           <div className="flex flex-wrap gap-1.5">
@@ -817,51 +881,57 @@ export const MobileQrPreviewModal: React.FC<MobileQrPreviewModalProps> = ({
             })}
           </div>
         </div>
+      )}
 
-        {/* Main QR Stage + Controls */}
-        <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 items-center bg-neutral-50 border border-neutral-200 rounded-xl p-4">
-          {/* Left: QR Box */}
-          <div className="sm:col-span-5 flex flex-col items-center">
-            <div className="bg-white p-3 rounded-xl border border-neutral-200 shadow-xs">
-              {working ? (
-                <div className="w-44 h-44 flex flex-col items-center justify-center gap-2 text-center px-3">
-                  <RefreshCw className="w-6 h-6 animate-spin text-[#C8342A]" />
-                  <div className="text-xs font-bold text-neutral-900 font-mono-num">
-                    {workProgress}% · {elapsedSec.toFixed(1)}s
-                  </div>
-                  <div className="text-[11px] text-neutral-500 leading-snug">{workPhase}</div>
+      {/* Main QR Stage + Controls */}
+      <div className={`grid grid-cols-1 sm:grid-cols-12 gap-3.5 items-center bg-neutral-50 border border-neutral-200 rounded-xl ${inline ? 'p-3' : 'p-4'}`}>
+        {/* Left: QR Box */}
+        <div className="sm:col-span-5 flex flex-col items-center">
+          <div className="bg-white p-2.5 rounded-xl border border-neutral-200 shadow-xs">
+            {working ? (
+              <div className={`${inline ? 'w-36 h-36' : 'w-44 h-44'} flex flex-col items-center justify-center gap-2 text-center px-2`}>
+                <RefreshCw className="w-6 h-6 animate-spin text-[#C8342A]" />
+                <div className="text-xs font-bold text-neutral-900 font-mono-num">
+                  {workProgress}% · {elapsedSec.toFixed(1)}s
                 </div>
-              ) : qrDataUrl ? (
-                <img
-                  src={qrDataUrl}
-                  alt={`${activeTab.label} 手机纯MP4直看二维码`}
-                  className="w-44 h-44 block"
-                />
-              ) : (
-                <div className="w-44 h-44 flex flex-col items-center justify-center gap-2.5 text-center px-3 bg-neutral-50 rounded-lg border border-dashed border-neutral-300">
-                  <CloudUpload className="w-6 h-6 text-[#C8342A]" />
-                  <div className="text-xs font-semibold text-neutral-800">
-                    尚未生成本集纯 MP4 直看码
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => void handleOneClickGenerateCloudQr(false)}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#C8342A] hover:bg-[#b02a21] text-white text-xs font-semibold cursor-pointer"
-                  >
-                    <Zap className="w-3.5 h-3.5" />
-                    <span>极速生成（约6秒）</span>
-                  </button>
+                <div className="text-[11px] text-neutral-500 leading-snug">{workPhase}</div>
+              </div>
+            ) : statusLoading ? (
+              <div className={`${inline ? 'w-36 h-36' : 'w-44 h-44'} flex flex-col items-center justify-center gap-2 text-center px-2`}>
+                <RefreshCw className="w-5 h-5 animate-spin text-neutral-400" />
+                <div className="text-xs font-medium text-neutral-600">正在自动加载本集二维码...</div>
+              </div>
+            ) : qrDataUrl ? (
+              <img
+                src={qrDataUrl}
+                alt={`${activeTab.label} 手机纯MP4直看二维码`}
+                className={`${inline ? 'w-36 h-36' : 'w-44 h-44'} block`}
+              />
+            ) : (
+              <div className={`${inline ? 'w-36 h-36' : 'w-44 h-44'} flex flex-col items-center justify-center gap-2 text-center px-2 bg-neutral-50 rounded-lg border border-dashed border-neutral-300`}>
+                <CloudUpload className="w-5 h-5 text-[#C8342A]" />
+                <div className="text-xs font-semibold text-neutral-800">
+                  尚未生成本集纯 MP4 直看码
                 </div>
-              )}
-            </div>
-            <div className="text-[11px] text-neutral-600 mt-2 text-center leading-snug">
-              {qrDataUrl
-                ? lastGenSec !== null
-                  ? `生成耗时 ${lastGenSec}s · 扫码直接播放纯 MP4（不跳任何平台页）`
-                  : '扫码直接调用手机原生全屏播放器（含完整立体声）'
-                : '直出标准 1080×1920 纯 MP4 流，绝不跳转第三方网盘页'}
-            </div>
+                <button
+                  type="button"
+                  onClick={() => void handleOneClickGenerateCloudQr(false)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#C8342A] hover:bg-[#b02a21] text-white text-xs font-semibold cursor-pointer"
+                >
+                  <Zap className="w-3.5 h-3.5" />
+                  <span>极速生成（约6秒）</span>
+                </button>
+              </div>
+            )}
           </div>
+          <div className="text-[11px] text-neutral-600 mt-1.5 text-center leading-snug">
+            {qrDataUrl
+              ? lastGenSec !== null
+                ? `生成耗时 ${lastGenSec}s · 扫码直接播放纯 MP4（不跳任何平台页）`
+                : '扫码直接调用手机原生全屏播放器（含完整立体声）'
+              : '直出标准 1080×1920 纯 MP4 流，绝不跳转第三方网盘页'}
+          </div>
+        </div>
 
           {/* Right: Action & Direct-MP4 Route Switcher */}
           <div className="sm:col-span-7 space-y-3">
@@ -1109,7 +1179,41 @@ export const MobileQrPreviewModal: React.FC<MobileQrPreviewModalProps> = ({
             </button>
           </div>
         </div>
+    </>
+  );
+
+  if (inline) {
+    return (
+      <section
+        id="mobile-qr-card"
+        aria-labelledby="mobile-qr-card-title"
+        className="bg-white border border-neutral-200 rounded-xl p-4 space-y-3"
+      >
+        {content}
+      </section>
+    );
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-neutral-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="mobile-qr-title"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white border border-neutral-200 rounded-2xl w-full max-w-2xl max-h-[92vh] overflow-y-auto p-6 space-y-5 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {content}
       </div>
     </div>
   );
 };
+
+export type MobileQrPreviewCardProps = Omit<MobileQrPreviewModalProps, 'isOpen' | 'onClose' | 'inline'>;
+
+export const MobileQrPreviewCard: React.FC<MobileQrPreviewCardProps> = (props) => (
+  <MobileQrPreviewModal {...props} isOpen={true} inline={true} />
+);

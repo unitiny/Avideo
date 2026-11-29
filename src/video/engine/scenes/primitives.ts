@@ -5,6 +5,7 @@ import type {
   EpisodeManifest,
   LoadedEpisodeAssets,
 } from '../schema';
+import type { ResolvedStylePack } from '../styles';
 import {
   getCardEnterProgress,
   sliceTypewriterText,
@@ -24,6 +25,89 @@ export interface SceneRenderContext {
   timeline: CompiledEpisodeTimeline;
   episode: EpisodeManifest;
   assets: LoadedEpisodeAssets;
+  /** Resolved dynamic StylePack (default -> episode -> scene -> runtime preview) */
+  style: ResolvedStylePack;
+}
+
+export function drawStyleBackdrop(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  style: ResolvedStylePack
+): void {
+  const { tokens } = style;
+  ctx.fillStyle = tokens.canvasBg;
+  ctx.fillRect(0, 0, width, height);
+
+  if (tokens.backdropStyle === 'obsidian_grid' || tokens.backdropStyle === 'paper_grain') {
+    ctx.save();
+    ctx.strokeStyle = tokens.gridColor;
+    ctx.lineWidth = 1;
+    const step = tokens.backdropStyle === 'paper_grain' ? 48 : 60;
+    for (let gx = 0; gx <= width; gx += step) {
+      ctx.beginPath();
+      ctx.moveTo(gx, 0);
+      ctx.lineTo(gx, height);
+      ctx.stroke();
+    }
+    for (let gy = 0; gy <= height; gy += step) {
+      ctx.beginPath();
+      ctx.moveTo(0, gy);
+      ctx.lineTo(width, gy);
+      ctx.stroke();
+    }
+    ctx.restore();
+  } else if (tokens.backdropStyle === 'crimson_radar' || tokens.backdropStyle === 'radial_glow') {
+    ctx.save();
+    const grad = ctx.createRadialGradient(
+      width * 0.5,
+      height * 0.28,
+      40,
+      width * 0.5,
+      height * 0.42,
+      Math.max(width, height) * 0.72
+    );
+    grad.addColorStop(0, tokens.canvasBgAlt);
+    grad.addColorStop(1, tokens.canvasBg);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, width, height);
+
+    ctx.strokeStyle = tokens.gridColor;
+    ctx.lineWidth = 1;
+    for (let gx = 0; gx <= width; gx += 72) {
+      ctx.beginPath();
+      ctx.moveTo(gx, 0);
+      ctx.lineTo(gx, height);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+export function computeStyleMotionProgress(
+  localFrame: number,
+  enterFrame: number,
+  style: ResolvedStylePack
+): { raw: number; eased: number; alpha: number; offsetX: number; offsetY: number } {
+  const dur = Math.max(
+    1,
+    Math.round(style.motion.enterDurationFrames * style.motion.paceMultiplier)
+  );
+  const raw = clamp((localFrame - enterFrame) / dur, 0, 1);
+  if (style.motion.enterStyle === 'snap_cut') {
+    const eased = raw >= 0.15 ? 1 : easeOutCubic(raw / 0.15);
+    return { raw, eased, alpha: clamp(raw * 4, 0, 1), offsetX: 0, offsetY: lerp(14, 0, eased) };
+  }
+  if (style.motion.enterStyle === 'spring_pop') {
+    const eased = easeOutBack(raw);
+    return { raw, eased, alpha: clamp(raw * 2.2, 0, 1), offsetX: 0, offsetY: lerp(40, 0, eased) };
+  }
+  if (style.motion.enterStyle === 'fade_glide') {
+    const eased = easeOutCubic(raw);
+    return { raw, eased, alpha: eased, offsetX: lerp(28, 0, eased), offsetY: 0 };
+  }
+  const eased = easeOutCubic(raw);
+  return { raw, eased, alpha: clamp(raw * 1.8, 0, 1), offsetX: 0, offsetY: lerp(32, 0, eased) };
 }
 
 export function easeOutBack(t: number): number {
@@ -171,21 +255,21 @@ export function drawCroppedCoverImage(
 ): void {
   let natW = 0;
   let natH = 0;
-  if (img instanceof HTMLImageElement) {
+  if (typeof HTMLImageElement !== 'undefined' && img instanceof HTMLImageElement) {
     if (!img.complete || img.naturalWidth === 0) {
       drawStyledPlaceholder(ctx, dx, dy, dw, dh, fallbackDark);
       return;
     }
     natW = img.naturalWidth;
     natH = img.naturalHeight;
-  } else if (img instanceof HTMLCanvasElement) {
+  } else if (typeof HTMLCanvasElement !== 'undefined' && img instanceof HTMLCanvasElement) {
     if (img.width === 0 || img.height === 0) {
       drawStyledPlaceholder(ctx, dx, dy, dw, dh, fallbackDark);
       return;
     }
     natW = img.width;
     natH = img.height;
-  } else if (img instanceof HTMLVideoElement) {
+  } else if (typeof HTMLVideoElement !== 'undefined' && img instanceof HTMLVideoElement) {
     if (img.readyState < 2 || !img.videoWidth) {
       drawStyledPlaceholder(ctx, dx, dy, dw, dh, fallbackDark);
       return;

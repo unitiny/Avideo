@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { QrCode } from 'lucide-react';
 import { ART_ASSETS, INTEL_ASSETS, INTEL_V2_ASSETS, INTEL_V2_VIDEO_SAMPLE } from './video/theme';
 import type { LoadedVideoImages } from './video/renderer/renderFrame';
 import type { LoadedIntelImages } from './video/intel/renderIntelFrame';
@@ -15,16 +14,9 @@ import {
   VideoPlayerWorkspace,
   type StudioProjectMode,
 } from './components/VideoPlayerWorkspace';
-import { StoryboardView } from './components/StoryboardView';
-import { BlueprintView } from './components/BlueprintView';
 import { ExportModal } from './components/ExportModal';
 import { MobileFullscreenPreview } from './components/MobileFullscreenPreview';
-import {
-  MobileQrPreviewModal,
-  type UnifiedVideoTabItem,
-} from './components/MobileQrPreviewModal';
-
-type StudioTab = 'player' | 'storyboard' | 'blueprint';
+import type { UnifiedVideoTabItem } from './components/MobileQrPreviewModal';
 
 const EMPTY_EPISODE_ASSETS: LoadedEpisodeAssets = {
   imagesBySrc: {},
@@ -115,11 +107,9 @@ export default function App() {
 }
 
 function DesktopStudioApp() {
-  const [activeTab, setActiveTab] = useState<StudioTab>('player');
   const [projectMode, setProjectMode] = useState<StudioProjectMode>('episode');
   const [currentFrame, setCurrentFrame] = useState<number>(0);
   const [isExportOpen, setIsExportOpen] = useState<boolean>(false);
-  const [isQrModalOpen, setIsQrModalOpen] = useState<boolean>(false);
   const [images, setImages] = useState<LoadedVideoImages>({});
   const [intelImages, setIntelImages] = useState<LoadedIntelImages>({});
 
@@ -363,11 +353,6 @@ function DesktopStudioApp() {
     };
   }, []);
 
-  const handleJumpToFrame = (frame: number) => {
-    setCurrentFrame(frame);
-    setActiveTab('player');
-  };
-
   const handleProjectModeChange = (mode: StudioProjectMode) => {
     setProjectMode(mode);
     setCurrentFrame(0);
@@ -413,107 +398,27 @@ function DesktopStudioApp() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F5F5F3] text-[#141518]">
-      {/* Strict 3-Zone Top Bar Contract */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-xs border-b border-neutral-200">
-        <div className="max-w-[1320px] mx-auto px-6 h-16 flex items-center justify-between gap-8">
-          <a
-            href="#player"
-            onClick={(e) => {
-              e.preventDefault();
-              setActiveTab('player');
-            }}
-            className="text-lg font-extrabold tracking-tight text-neutral-900 whitespace-nowrap shrink-0 font-display"
-          >
-            QuantReel Studio
-          </a>
-
-          <nav className="flex items-center gap-6" aria-label="主工作区导航">
-            {(
-              [
-                { id: 'player', label: '逐帧播放器' },
-                { id: 'storyboard', label: '分镜脚本' },
-                { id: 'blueprint', label: '制作方案' },
-              ] as const
-            ).map((item) => {
-              const isActive = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setActiveTab(item.id)}
-                  className={`py-5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 ${
-                    isActive
-                      ? 'border-[#C8342A] text-neutral-900'
-                      : 'border-transparent text-neutral-500 hover:text-neutral-900'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              );
-            })}
-          </nav>
-
-          <div className="shrink-0 flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setIsQrModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-neutral-300 bg-white hover:bg-neutral-50 text-neutral-900 text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
-            >
-              <QrCode className="w-3.5 h-3.5 text-[#C8342A]" />
-              <span>手机扫码预览</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setIsExportOpen(true)}
-              className="px-4 py-2 rounded-lg bg-[#C8342A] hover:bg-[#b02a21] text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
-            >
-              导出 MP4 成品
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <main className="flex-1 max-w-[1320px] w-full mx-auto px-6 py-8">
-        {activeTab === 'player' && (
-          <VideoPlayerWorkspace
-            projectMode={projectMode}
-            onProjectModeChange={handleProjectModeChange}
-            currentFrame={currentFrame}
-            onFrameChange={setCurrentFrame}
-            images={images}
-            intelImages={intelImages}
-            episodes={episodes}
-            episodesLoading={episodesLoading}
-            selectedEpisodeId={selectedEpisodeId}
-            onSelectEpisode={handleSelectEpisode}
-            onRefreshEpisodes={refreshEpisodes}
-            activeEpisode={activeEpisode}
-            episodeAssets={episodeAssets}
-            unifiedTabs={unifiedVideoTabs}
-            activeUnifiedTab={activeUnifiedTab}
-            onSelectUnifiedTab={handleSelectUnifiedTab}
-            onOpenQrPreview={() => setIsQrModalOpen(true)}
-          />
-        )}
-
-        {activeTab === 'storyboard' && (
-          <StoryboardView
-            projectMode={projectMode}
-            activeEpisode={activeEpisode}
-            onJumpToFrame={handleJumpToFrame}
-          />
-        )}
-
-        {activeTab === 'blueprint' && (
-          <BlueprintView
-            onApplyMorningBrief={() => {
-              setProjectMode('1120_intel');
-              setCurrentFrame(0);
-              setActiveTab('player');
-            }}
-          />
-        )}
+    <div className="min-h-screen lg:h-dvh lg:overflow-hidden flex flex-col bg-[#F5F5F3] text-[#141518]">
+      <main className="flex-1 min-h-0 max-w-[1440px] w-full mx-auto px-4 py-3 flex flex-col">
+        <VideoPlayerWorkspace
+          projectMode={projectMode}
+          onProjectModeChange={handleProjectModeChange}
+          currentFrame={currentFrame}
+          onFrameChange={setCurrentFrame}
+          images={images}
+          intelImages={intelImages}
+          episodes={episodes}
+          episodesLoading={episodesLoading}
+          selectedEpisodeId={selectedEpisodeId}
+          onSelectEpisode={handleSelectEpisode}
+          onRefreshEpisodes={refreshEpisodes}
+          activeEpisode={activeEpisode}
+          episodeAssets={episodeAssets}
+          unifiedTabs={unifiedVideoTabs}
+          activeUnifiedTab={activeUnifiedTab}
+          onSelectUnifiedTab={handleSelectUnifiedTab}
+          onOpenExport={() => setIsExportOpen(true)}
+        />
       </main>
 
       <ExportModal
@@ -524,19 +429,6 @@ function DesktopStudioApp() {
         intelImages={intelImages}
         activeEpisode={activeEpisode}
         episodeAssets={episodeAssets}
-      />
-
-      <MobileQrPreviewModal
-        isOpen={isQrModalOpen}
-        onClose={() => setIsQrModalOpen(false)}
-        activeTab={activeUnifiedTab}
-        allTabs={unifiedVideoTabs}
-        onSelectTab={handleSelectUnifiedTab}
-        activeEpisode={activeEpisode}
-        episodeAssets={episodeAssets}
-        images={images}
-        intelImages={intelImages}
-        episodes={episodes}
       />
     </div>
   );

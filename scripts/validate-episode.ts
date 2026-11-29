@@ -20,6 +20,9 @@ import {
   resolveMarketBoardTiming,
   selectAnomalousCommodities,
 } from '../src/video/engine/timeline.ts';
+import { defaultSceneRegistry } from '../src/video/engine/scenes/index.ts';
+import { defaultStylePackRegistry } from '../src/video/engine/styles.ts';
+import { verifyFrozenEpisodeIntegrity } from '../src/video/engine/freeze.ts';
 
 export type ValidationSeverity = 'error' | 'warning';
 
@@ -748,6 +751,18 @@ function checkReferencedAssets(
   for (const rawSrc of allPaths) {
     if (!isLocalAssetPath(rawSrc)) continue;
     checkedCount++;
+
+    // Detect cross-episode asset leakage (an episode should never depend on another episode's private folder)
+    const epMatch = /^\/?episodes\/([^/]+)\//.exec(rawSrc);
+    if (epMatch && episode.id && epMatch[1] !== episode.id) {
+      pushIssue(errors, warnings, {
+        severity: 'error',
+        code: 'ASSET_CROSS_EPISODE_REF',
+        field: rawSrc,
+        message: `剧集 "${episode.id}" 跨目录引用了其他剧集 "${epMatch[1]}" 的私有素材（${rawSrc}），违反版本隔离原则，请复制到本剧集 assets/ 目录`,
+      });
+    }
+
     const rel = rawSrc.replace(/^\/+/, '');
     const absPath = path.resolve(projectRoot, rel);
     const exists = fs.existsSync(absPath) && fs.statSync(absPath).isFile();
@@ -793,17 +808,43 @@ export function validateEpisodeManifest(
     };
   }
 
+  // Validate episode-level dynamic StylePack if declared
+  if (episode.stylePack && !defaultStylePackRegistry.has(episode.stylePack)) {
+    pushIssue(errors, warnings, {
+      severity: 'error',
+      code: 'STYLE_PACK_UNREGISTERED',
+      field: 'stylePack',
+      message: `剧集声明的动态风格包 "${episode.stylePack}" 未在 StylePackRegistry 中注册`,
+    });
+  }
+
+  // Validate frozen episode SHA-256 anti-tamper & locked renderers/styles
+  if (episode.metadata?.status === 'frozen' || episode.freezeLock) {
+    const freezeReport = verifyFrozenEpisodeIntegrity(episode, {
+      sceneRegistry: defaultSceneRegistry,
+      styleRegistry: defaultStylePackRegistry,
+    });
+    for (const issue of freezeReport.issues) {
+      pushIssue(errors, warnings, {
+        severity: 'error',
+        code: issue.code,
+        field: 'freezeLock',
+        message: issue.message,
+      });
+    }
+  }
+
   const scenes = Array.isArray(episode.scenes) ? episode.scenes : [];
   if (scenes.length < 3) {
     pushIssue(errors, warnings, {
       severity: 'error',
       code: 'STRUCTURE_MIN_SCENES',
       field: 'scenes',
-      message: `分镜数量为 ${scenes.length}，必须至少包含 3 幕（首屏钩子 + 全球实盘看板 + 双情景推演）`,
+      message: `分镜数量为 ${scenes.length}，必须至少包含 3 幕（首屏钩子 + 全球实盘看板 + 收官总结）`,
     });
   }
 
-  // Validate positive durationFrames for every scene
+  // Validate positive durationFrames, renderer version registration, and scene-level stylePack
   const seenIds = new Set<string>();
   for (let i = 0; i < scenes.length; i++) {
     const s = scenes[i];
@@ -835,15 +876,42 @@ export function validateEpisodeManifest(
         message: `分镜 ${s.id || `#${i + 1}`} 的 durationFrames(${s.durationFrames}) 必须 > 0`,
       });
     }
+
+    const reqVer = s.rendererVersion ?? 1;
+    if (!defaultSceneRegistry.has(s.kind, reqVer)) {
+      pushIssue(errors, warnings, {
+        severity: 'error',
+        code: 'SCENE_RENDERER_UNREGISTERED',
+        sceneId: s.id,
+        field: `scenes[${i}].rendererVersion`,
+        message: `分镜 "${s.id}" 请求的渲染器 "${s.kind}@${reqVer}" 未在 SceneRegistry 中注册`,
+      });
+    }
+
+    if (s.stylePack && !defaultStylePackRegistry.has(s.stylePack)) {
+      pushIssue(errors, warnings, {
+        severity: 'error',
+        code: 'STYLE_PACK_UNREGISTERED',
+        sceneId: s.id,
+        field: `scenes[${i}].stylePack`,
+        message: `分镜 "${s.id}" 声明的风格包 "${s.stylePack}" 未在 StylePackRegistry 中注册`,
+      });
+    }
   }
 
-  // Required scene kinds
+  // Required scene kinds (supports classic 6-shot, v4 text-summary, poster flow, and recipe flows)
   const isPosterFlow =
     Boolean(episode.metadata?.allowNoHook) ||
     scenes.some((s) => s.kind === 'animated_poster_stage');
+  const hasSummaryFinale = scenes.some(
+    (s) => s.kind === 'verdict_scenario' || s.kind === 'text_summary_board' || s.kind === 'v3_action_cheatsheet'
+  );
+  const isModernRecipeFlow = Boolean(episode.metadata?.recipeId) || hasSummaryFinale;
   const requiredKinds: EpisodeScene['kind'][] = isPosterFlow
     ? ['market_chrono_board']
-    : ['hook_live_video', 'market_chrono_board', 'verdict_scenario'];
+    : isModernRecipeFlow
+      ? ['hook_live_video', 'market_chrono_board']
+      : ['hook_live_video', 'market_chrono_board', 'verdict_scenario'];
   const presentKinds = new Set(scenes.map((s) => s.kind));
   for (const kind of requiredKinds) {
     if (!presentKinds.has(kind)) {
@@ -854,6 +922,14 @@ export function validateEpisodeManifest(
         message: `缺少必需分镜类型：${kind}`,
       });
     }
+  }
+  if (!isPosterFlow && !hasSummaryFinale) {
+    pushIssue(errors, warnings, {
+      severity: 'error',
+      code: 'STRUCTURE_REQUIRED_KIND_MISSING',
+      field: 'scenes',
+      message: '缺少收官分镜（需包含 verdict_scenario 或 text_summary_board）',
+    });
   }
 
   // Compile timeline & check continuity
@@ -922,7 +998,7 @@ export function validateEpisodeManifest(
   // Global compliance scan (all strings recursively)
   scanObjectForCompliance(episode, '', undefined, errors, warnings);
 
-  // Asset file existence check
+  // Asset file existence & isolation check
   let checkedAssetsCount = 0;
   if (options?.projectRoot && options.strictAssetCheck !== false) {
     checkedAssetsCount = checkReferencedAssets(episode, options.projectRoot, errors, warnings);
