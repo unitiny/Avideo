@@ -678,7 +678,9 @@ export function drawMiniIntradayChart(
   accentLabel = '#94A3B8',
   heroMode = false,
   light = false,
-  extremeLowTag?: string
+  extremeLowTag?: string,
+  showAxisBounds = false,
+  hideAvgLine = false
 ): void {
   ctx.save();
   ctx.fillStyle = light
@@ -759,6 +761,24 @@ export function drawMiniIntradayChart(
   ctx.fillStyle = light ? '#64748B' : 'rgba(148, 163, 184, 0.8)';
   ctx.fillText('0%', plotX + 2, zeroY - 2);
 
+  if (showAxisBounds) {
+    const fmtBound = (v: number) => `${v >= 0 ? '+' : ''}${v.toFixed(1)}%`;
+    ctx.save();
+    ctx.textAlign = 'right';
+    ctx.font = `700 ${heroMode ? 17 : 13}px ${MONO}`;
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = light ? 'rgba(255, 255, 255, 0.92)' : 'rgba(6, 10, 18, 0.92)';
+    ctx.fillStyle = light ? 'rgba(71, 85, 105, 0.88)' : 'rgba(226, 232, 240, 0.86)';
+    ctx.textBaseline = 'top';
+    ctx.strokeText(fmtBound(maxV), plotX + plotW - 2, plotTop + 1);
+    ctx.fillText(fmtBound(maxV), plotX + plotW - 2, plotTop + 1);
+    ctx.textBaseline = 'bottom';
+    ctx.strokeText(fmtBound(minV), plotX + plotW - 2, plotBot - 1);
+    ctx.fillText(fmtBound(minV), plotX + plotW - 2, plotBot - 1);
+    ctx.restore();
+  }
+
   // Bottom session time ticks
   const tickY = y + h - 2;
   ctx.textBaseline = 'bottom';
@@ -818,29 +838,31 @@ export function drawMiniIntradayChart(
     ctx.closePath();
     ctx.fill();
 
-    // Cumulative yellow average price line (均价线)
-    const maPoints: number[] = [];
-    let runningSum = 0;
-    for (let i = 0; i < points.length; i++) {
-      runningSum += points[i];
-      maPoints.push(runningSum / (i + 1));
-    }
-    const maTipVal =
-      fullIdx >= maPoints.length - 1
-        ? maPoints[maPoints.length - 1]
-        : lerp(maPoints[fullIdx], maPoints[fullIdx + 1], frac);
+    // Cumulative yellow average price line (均价线) — omitted when hideAvgLine is enabled
+    if (!hideAvgLine) {
+      const maPoints: number[] = [];
+      let runningSum = 0;
+      for (let i = 0; i < points.length; i++) {
+        runningSum += points[i];
+        maPoints.push(runningSum / (i + 1));
+      }
+      const maTipVal =
+        fullIdx >= maPoints.length - 1
+          ? maPoints[maPoints.length - 1]
+          : lerp(maPoints[fullIdx], maPoints[fullIdx + 1], frac);
 
-    ctx.strokeStyle = light ? 'rgba(217, 119, 6, 0.85)' : 'rgba(251, 191, 36, 0.72)';
-    ctx.lineWidth = heroMode ? 1.8 : 1.3;
-    ctx.beginPath();
-    for (let i = 0; i <= fullIdx; i++) {
-      const px = mapX(i);
-      const py = mapY(maPoints[i]);
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
+      ctx.strokeStyle = light ? 'rgba(217, 119, 6, 0.85)' : 'rgba(251, 191, 36, 0.72)';
+      ctx.lineWidth = heroMode ? 1.8 : 1.3;
+      ctx.beginPath();
+      for (let i = 0; i <= fullIdx; i++) {
+        const px = mapX(i);
+        const py = mapY(maPoints[i]);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.lineTo(tipX, mapY(maTipVal));
+      ctx.stroke();
     }
-    ctx.lineTo(tipX, mapY(maTipVal));
-    ctx.stroke();
 
     // Main full-day curve
     ctx.strokeStyle = lineColor;
@@ -941,6 +963,10 @@ export interface CleanIndexCardOptions {
   polished?: boolean;
   /** Visual guidance spotlight glow while this row is actively featured */
   activeGlow?: boolean;
+  /** Optional real exchange Y-axis high/low percentage labels on intraday chart */
+  showAxisBounds?: boolean;
+  /** Hide yellow cumulative average line on compact intraday charts */
+  hideAvgLine?: boolean;
 }
 
 /**
@@ -1118,7 +1144,9 @@ export function drawCleanIndexCard(
     light ? (isHero ? '#92400E' : '#475569') : isHero ? '#FDE68A' : '#94A3B8',
     isHero,
     light,
-    item.extremeLowTag
+    item.extremeLowTag,
+    Boolean(options?.showAxisBounds),
+    Boolean(options?.hideAvgLine)
   );
 
   if (heroShapeNote) {

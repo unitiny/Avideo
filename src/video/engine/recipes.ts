@@ -182,6 +182,77 @@ export const BUILTIN_PIPELINE_RECIPES: readonly PipelineRecipe[] = [
       },
     ],
   },
+  {
+    id: 'morning-brief-v5',
+    version: 1,
+    label: '盘前一览 · V5纯净拆解版（未来默认）',
+    description:
+      '去开屏真人直入实盘盘前一览（精确时分+1:1实盘分时）→ 3组「原图纯净滑入/滑出 + 独立深度分析笔记」→ 宏观底盘与大盘定调终章。',
+    category: 'morning-brief',
+    defaultTags: ['盘前一览', 'V5架构', '实盘分时', '分事件深度笔记', '宏观定调'],
+    defaultStylePack: 'obsidian-terminal@1',
+    defaultAudioMood: 'cinema_impact',
+    defaultBpm: 122,
+    allowNoHook: true,
+    scenes: [
+      {
+        idPrefix: '01-market-board',
+        kind: 'market_chrono_board',
+        rendererVersion: 1,
+        durationFrames: 420,
+        role: '直接开屏 · 全球实时盘前一览（精确时分 + 1:1实盘分时）',
+      },
+      {
+        idPrefix: '02-poster-event1',
+        kind: 'animated_poster_stage',
+        rendererVersion: 1,
+        durationFrames: 150,
+        role: '事件01原图 · 纯净滑入/静停/滑出（无遮挡无画框）',
+      },
+      {
+        idPrefix: '03-note-event1',
+        kind: 'text_summary_board',
+        rendererVersion: 1,
+        durationFrames: 180,
+        role: '事件01深度笔记 · 事实/核心定调/异常排雷/机会与入场节奏',
+      },
+      {
+        idPrefix: '04-poster-event2',
+        kind: 'animated_poster_stage',
+        rendererVersion: 1,
+        durationFrames: 150,
+        role: '事件02原图 · 纯净滑入/静停/滑出',
+      },
+      {
+        idPrefix: '05-note-event2',
+        kind: 'text_summary_board',
+        rendererVersion: 1,
+        durationFrames: 180,
+        role: '事件02深度笔记 · 事实/核心定调/异常排雷/机会与入场节奏',
+      },
+      {
+        idPrefix: '06-poster-event3',
+        kind: 'animated_poster_stage',
+        rendererVersion: 1,
+        durationFrames: 150,
+        role: '事件03原图 · 纯净滑入/静停/滑出',
+      },
+      {
+        idPrefix: '07-note-event3',
+        kind: 'text_summary_board',
+        rendererVersion: 1,
+        durationFrames: 180,
+        role: '事件03深度笔记 · 事实/核心定调/异常排雷/机会与入场节奏',
+      },
+      {
+        idPrefix: '08-macro-finale',
+        kind: 'text_summary_board',
+        rendererVersion: 1,
+        durationFrames: 180,
+        role: '终章 · 仅宏观关联与综合大盘定调（不含三事件罗列）',
+      },
+    ],
+  },
 ];
 
 export function validateRecipe(recipe: PipelineRecipe): RecipeValidationResult {

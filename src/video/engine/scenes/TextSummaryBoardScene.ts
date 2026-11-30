@@ -32,12 +32,69 @@ interface SingleSheetLayout {
   lineH: number;
   padX: number;
   startY: number;
+  headerBlockH: number;
   sectionGap: number;
   sections: Array<MeasuredSection & { y: number }>;
 }
 
 /** Cache the pre-rendered static pure-black summary sheet per data object for fast, zero-jitter slide-in */
 const sheetCanvasCache = new WeakMap<TextSummaryBoardData, HTMLCanvasElement>();
+
+const KINSOKU_NO_START = new Set([
+  '，',
+  '。',
+  '；',
+  '：',
+  '、',
+  '！',
+  '？',
+  '）',
+  '》',
+  '」',
+  '】',
+  '”',
+  '’',
+  ',',
+  '.',
+  ';',
+  ':',
+  '!',
+  '?',
+  ')',
+]);
+
+/**
+ * Chinese typesetting kinsoku wrap: prevents punctuation marks (。，；：！？)
+ * from ever starting a new line or appearing alone as an orphan line.
+ */
+function wrapLinesKinsoku(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number
+): string[] {
+  const rawLines = wrapLines(ctx, text, maxWidth);
+  if (rawLines.length <= 1) return rawLines;
+  const out = [...rawLines];
+  for (let i = 1; i < out.length; i++) {
+    while (out[i].length > 0 && KINSOKU_NO_START.has(out[i][0])) {
+      const ch = out[i][0];
+      // If appending punctuation to previous line fits within a tiny optical overhang (1.035x), pull it up
+      if (ctx.measureText(out[i - 1] + ch).width <= maxWidth * 1.035) {
+        out[i - 1] += ch;
+        out[i] = out[i].slice(1);
+      } else if (out[i - 1].length > 2) {
+        // Otherwise pull the last character of the previous line down to accompany the punctuation
+        const moved = out[i - 1][out[i - 1].length - 1];
+        out[i - 1] = out[i - 1].slice(0, -1);
+        out[i] = moved + out[i];
+        break;
+      } else {
+        break;
+      }
+    }
+  }
+  return out.filter((l) => l.length > 0);
+}
 
 function splitPrefixedWrappedLines(
   wrappedLines: string[],
@@ -122,21 +179,36 @@ function measureSingleSheetLayout(
   height: number,
   data: TextSummaryBoardData
 ): SingleSheetLayout {
-  const padX = 34;
-  const fullW = width - padX * 2; // 1012px
-  const safeTop = 58;
-  // Utilize generous lower viewport down to y = 1808 while still keeping bottom breathing margin
-  const safeBottom = height - 112;
+  const isMinimalWhiteGold = data.minimalStyle === 'white_gold';
+  const padX = data.safeMarginX ?? (isMinimalWhiteGold ? 82 : 34);
+  const fullW = width - padX * 2;
+  const hasNoteHeader = Boolean(data.noteHeader);
+  const headerBlockH = hasNoteHeader
+    ? isMinimalWhiteGold
+      ? 106
+      : data.noteHeader?.subtitle
+        ? 162
+        : 128
+    : 0;
+  const safeTop = hasNoteHeader
+    ? (isMinimalWhiteGold ? 74 : 46) + headerBlockH
+    : isMinimalWhiteGold
+      ? 80
+      : 58;
+  // Utilize generous lower viewport while keeping clean bottom breathing margin
+  const safeBottom = height - (isMinimalWhiteGold ? 132 : 112);
   const availableH = safeBottom - safeTop;
   const threshold = data.anomalyThresholdPct ?? 2.5;
+  const maxBodyFS = isMinimalWhiteGold ? 48 : 39;
+  const minBodyFS = isMinimalWhiteGold ? 28 : 24;
 
-  // Maximize legible font size (39px -> 24px) & generous line spacing (1.46x)
-  for (let bodyFS = 39; bodyFS >= 24; bodyFS--) {
-    const lineH = Math.round(bodyFS * 1.46);
-    const titleFS = bodyFS + 6;
-    const titleH = titleFS + 16;
-    const baseItemGap = 13;
-    const baseSectionGap = 28;
+  // Maximize legible font size & generous line spacing
+  for (let bodyFS = maxBodyFS; bodyFS >= minBodyFS; bodyFS--) {
+    const lineH = Math.round(bodyFS * (isMinimalWhiteGold ? 1.5 : 1.46));
+    const titleFS = bodyFS + (isMinimalWhiteGold ? 7 : 6);
+    const titleH = titleFS + (isMinimalWhiteGold ? 22 : 16);
+    const baseItemGap = isMinimalWhiteGold ? 18 : 13;
+    const baseSectionGap = isMinimalWhiteGold ? 40 : 28;
 
     const measuredRaw: Array<{
       title: string;
@@ -154,7 +226,7 @@ function measureSingleSheetLayout(
     let minRequiredH = 0;
 
     data.sections.forEach((sec, secIdx) => {
-      const rightReserve = secIdx === 0 ? 0 : 28;
+      const rightReserve = hasNoteHeader || isMinimalWhiteGold || secIdx === 0 ? 0 : 28;
       const maxTextW = fullW - rightReserve;
       let contentOnlyH = titleH;
       let gapCount = 0;
@@ -170,17 +242,53 @@ function measureSingleSheetLayout(
         for (const r of sec.rows) {
           const prefix = `${r.label}：`;
           const fullText = `${prefix}${r.text}`;
-          const lines = wrapLines(ctx, fullText, maxTextW);
-          const isFocus = r.tone === 'gold' || r.tone === 'warn';
-          const prefixCol = isFocus ? '#FDE047' : '#CBD5E1';
-          const bodyCol = isFocus ? '#FEF9C3' : '#FFFFFF';
+          const lines = hasNoteHeader || isMinimalWhiteGold
+            ? wrapLinesKinsoku(ctx, fullText, maxTextW)
+            : wrapLines(ctx, fullText, maxTextW);
+          let prefixCol: string;
+          let bodyCol: string;
+          let bodyBold: boolean;
+          if (isMinimalWhiteGold) {
+            // Strictly White + Yellow ONLY (zero blue/red/green noise)
+            const isGold = r.tone === 'gold' || r.tone === 'warn';
+            prefixCol = '#FACC15';
+            bodyCol = isGold ? '#FEF08A' : '#FFFFFF';
+            bodyBold = isGold;
+          } else if (hasNoteHeader) {
+            if (r.tone === 'gold') {
+              prefixCol = '#FACC15';
+              bodyCol = '#FEF08A';
+              bodyBold = true;
+            } else if (r.tone === 'warn') {
+              prefixCol = '#F87171';
+              bodyCol = '#FECACA';
+              bodyBold = true;
+            } else if (r.tone === 'good') {
+              prefixCol = '#34D399';
+              bodyCol = '#D1FAE5';
+              bodyBold = true;
+            } else if (r.tone === 'cyan') {
+              prefixCol = '#38BDF8';
+              bodyCol = '#FFFFFF';
+              bodyBold = false;
+            } else {
+              prefixCol = '#CBD5E1';
+              bodyCol = '#FFFFFF';
+              bodyBold = false;
+            }
+          } else {
+            const isFocus = r.tone === 'gold' || r.tone === 'warn';
+            prefixCol = isFocus ? '#FDE047' : '#CBD5E1';
+            bodyCol = isFocus ? '#FEF9C3' : '#FFFFFF';
+            bodyBold = isFocus;
+          }
           const segLines = splitPrefixedWrappedLines(
             lines,
             prefix.length,
             prefixCol,
             bodyCol,
-            isFocus,
-            Boolean(r.highlightAnomalies),
+            bodyBold,
+            isMinimalWhiteGold ? false : Boolean(r.highlightAnomalies),
             threshold
           );
           const h = Math.max(1, lines.length) * lineH;
@@ -191,11 +299,34 @@ function measureSingleSheetLayout(
       }
 
       if (sec.bullets && sec.bullets.length > 0) {
-        const bulletIndent = 26;
+        const bulletIndent = isMinimalWhiteGold ? 30 : 26;
         ctx.font = `700 ${bodyFS}px ${FONT}`;
         for (const b of sec.bullets) {
-          const lines = wrapLines(ctx, b.text, maxTextW - bulletIndent);
-          const segLines = lines.map((l) => [{ text: l, color: '#FFFFFF', bold: false }]);
+          const lines = hasNoteHeader || isMinimalWhiteGold
+            ? wrapLinesKinsoku(ctx, b.text, maxTextW - bulletIndent)
+            : wrapLines(ctx, b.text, maxTextW - bulletIndent);
+          const bulletCol = isMinimalWhiteGold
+            ? b.tone === 'gold'
+              ? '#FEF08A'
+              : '#FFFFFF'
+            : hasNoteHeader
+              ? b.tone === 'gold'
+                ? '#FEF08A'
+                : b.tone === 'warn'
+                  ? '#FECACA'
+                  : b.tone === 'good'
+                    ? '#D1FAE5'
+                    : '#FFFFFF'
+              : '#FFFFFF';
+          const segLines = lines.map((l) => [
+            {
+              text: l,
+              color: bulletCol,
+              bold: isMinimalWhiteGold
+                ? b.tone === 'gold'
+                : hasNoteHeader && (b.tone === 'gold' || b.tone === 'warn' || b.tone === 'good'),
+            },
+          ]);
           const h = Math.max(1, lines.length) * lineH;
           items.push({ kind: 'bullet', lines: segLines, height: h });
           contentOnlyH += h;
@@ -204,10 +335,12 @@ function measureSingleSheetLayout(
       }
 
       if (sec.analysis) {
-        const prefix = `${sec.analysis.label}：`;
+        const prefix = sec.analysis.label ? `${sec.analysis.label}：` : '';
         const fullText = `${prefix}${sec.analysis.text}`;
         ctx.font = `800 ${bodyFS}px ${FONT}`;
-        const lines = wrapLines(ctx, fullText, maxTextW - 18);
+        const lines = hasNoteHeader || isMinimalWhiteGold
+          ? wrapLinesKinsoku(ctx, fullText, maxTextW - 22)
+          : wrapLines(ctx, fullText, maxTextW - 18);
         const segLines = splitPrefixedWrappedLines(
           lines,
           prefix.length,
@@ -225,8 +358,12 @@ function measureSingleSheetLayout(
       const effectiveGaps = Math.max(0, gapCount - 1);
       const secBaseH = contentOnlyH + extraPad + effectiveGaps * baseItemGap;
       measuredRaw.push({
-        title: `${sec.title}：`,
-        titleColor: '#FACC15',
+        title: isMinimalWhiteGold ? sec.title : `${sec.title}：`,
+        titleColor: isMinimalWhiteGold
+          ? '#FACC15'
+          : hasNoteHeader && sec.accentColor
+            ? sec.accentColor
+            : '#FACC15',
         items,
         gapCount: effectiveGaps,
         extraPad,
@@ -235,7 +372,7 @@ function measureSingleSheetLayout(
       minRequiredH += secBaseH + (secIdx < data.sections.length - 1 ? baseSectionGap : 0);
     });
 
-    if (minRequiredH <= availableH || bodyFS === 24) {
+    if (minRequiredH <= availableH || bodyFS === minBodyFS) {
       // Generously distribute remaining vertical room across itemGap and sectionGap so bottom space is utilized cleanly
       const spare = Math.max(0, availableH - minRequiredH);
       const totalItemGaps = measuredRaw.reduce((acc, s) => acc + s.gapCount, 0);
@@ -283,6 +420,7 @@ function measureSingleSheetLayout(
         lineH,
         padX,
         startY: safeTop + topOffset,
+        headerBlockH,
         sectionGap: finalSecGap,
         sections: positioned,
       };
@@ -295,6 +433,7 @@ function measureSingleSheetLayout(
     lineH: 44,
     padX: 34,
     startY: 58,
+    headerBlockH: 0,
     sectionGap: 28,
     sections: [],
   };
@@ -311,30 +450,89 @@ function drawStaticSummarySheet(
 
   const plan = measureSingleSheetLayout(ctx, width, height, data);
   const fullW = width - plan.padX * 2;
+  const hasNoteHeader = Boolean(data.noteHeader);
+  const isMinimalWhiteGold = data.minimalStyle === 'white_gold';
+
+  // Optional V5 crisp pure-black editorial masthead for split event notes & macro finale
+  if (data.noteHeader) {
+    const nh = data.noteHeader;
+    if (isMinimalWhiteGold) {
+      // Ultra-clean monochrome + gold masthead: bold large title + thin gold rule, zero pill clutter
+      const topY = 74;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.font = `900 54px ${FONT}`;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText(nh.title, plan.padX, topY, fullW);
+
+      const lineY = topY + 78;
+      ctx.fillStyle = '#FACC15';
+      ctx.fillRect(plan.padX, lineY, 120, 4);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+      ctx.fillRect(plan.padX + 128, lineY + 1.5, Math.max(0, fullW - 128), 1.5);
+    } else {
+      const accent = nh.accentColor || '#FACC15';
+      const topY = 44;
+
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.font = `800 22px ${FONT}`;
+      const tagW = Math.min(fullW, ctx.measureText(nh.tag).width + 32);
+      ctx.fillStyle = `${accent}24`;
+      roundRect(ctx, plan.padX, topY, tagW, 36, 8);
+      ctx.fill();
+      ctx.strokeStyle = `${accent}88`;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = accent;
+      ctx.fillText(nh.tag, plan.padX + 16, topY + 19);
+
+      ctx.textBaseline = 'top';
+      ctx.font = `900 46px ${FONT}`;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText(nh.title, plan.padX, topY + 46, fullW);
+
+      let lineY = topY + 104;
+      if (nh.subtitle) {
+        ctx.font = `700 25px ${FONT}`;
+        ctx.fillStyle = '#94A3B8';
+        ctx.fillText(nh.subtitle, plan.padX, topY + 104, fullW);
+        lineY = topY + 142;
+      }
+
+      const ruleGrad = ctx.createLinearGradient(plan.padX, 0, plan.padX + fullW, 0);
+      ruleGrad.addColorStop(0, accent);
+      ruleGrad.addColorStop(0.55, `${accent}55`);
+      ruleGrad.addColorStop(1, 'rgba(255, 255, 255, 0.08)');
+      ctx.fillStyle = ruleGrad;
+      ctx.fillRect(plan.padX, lineY, fullW, 2.5);
+    }
+  }
 
   plan.sections.forEach((sec, secIdx) => {
-    // Minimal crisp section heading: slim gold indicator + bold warm-gold title
-    ctx.fillStyle = '#FACC15';
+    // Minimal crisp section heading: slim indicator + bold title
+    ctx.fillStyle = isMinimalWhiteGold ? '#FACC15' : hasNoteHeader ? sec.titleColor : '#FACC15';
     roundRect(ctx, plan.padX, sec.y + 4, 6, plan.titleFS - 2, 3);
     ctx.fill();
 
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     ctx.font = `900 ${plan.titleFS}px ${FONT}`;
-    ctx.fillStyle = sec.titleColor;
+    ctx.fillStyle = isMinimalWhiteGold ? '#FACC15' : sec.titleColor;
     ctx.fillText(sec.title, plan.padX + 18, sec.y);
 
     for (const item of sec.items) {
       const itemY = sec.y + item.yOffset;
 
       if (item.kind === 'bullet') {
-        ctx.fillStyle = '#FACC15';
+        const bulletIndent = isMinimalWhiteGold ? 30 : 26;
+        ctx.fillStyle = isMinimalWhiteGold ? '#FACC15' : hasNoteHeader ? sec.titleColor : '#FACC15';
         ctx.beginPath();
-        ctx.arc(plan.padX + 10, itemY + plan.lineH * 0.44, 5.5, 0, Math.PI * 2);
+        ctx.arc(plan.padX + 10, itemY + plan.lineH * 0.44, isMinimalWhiteGold ? 6 : 5.5, 0, Math.PI * 2);
         ctx.fill();
 
         item.lines.forEach((segs, lIdx) => {
-          let curX = plan.padX + 26;
+          let curX = plan.padX + bulletIndent;
           const ly = itemY + lIdx * plan.lineH;
           for (const seg of segs) {
             ctx.font = `${seg.extraBold ? 900 : seg.bold ? 800 : 700} ${plan.bodyFS}px ${FONT}`;
@@ -345,7 +543,14 @@ function drawStaticSummarySheet(
         });
       } else if (item.kind === 'analysis') {
         ctx.fillStyle = 'rgba(250, 204, 21, 0.09)';
-        roundRect(ctx, plan.padX, itemY - 6, fullW - (secIdx === 0 ? 0 : 28), item.height + 12, 8);
+        roundRect(
+          ctx,
+          plan.padX,
+          itemY - 6,
+          fullW - (hasNoteHeader || secIdx === 0 ? 0 : 28),
+          item.height + 12,
+          8
+        );
         ctx.fill();
         ctx.fillStyle = '#FACC15';
         roundRect(ctx, plan.padX, itemY - 6, 4, item.height + 12, 2);
@@ -417,7 +622,7 @@ export function renderTextSummaryBoardScene(
   rc: SceneRenderContext,
   data: TextSummaryBoardData
 ): void {
-  const { ctx, frame, localFrame: localF, timeline } = rc;
+  const { ctx, frame, localFrame: localF, shot, timeline } = rc;
   const { width, height, totalFrames } = timeline;
 
   ctx.fillStyle = '#000000';
@@ -425,8 +630,19 @@ export function renderTextSummaryBoardScene(
 
   // Entire summary sheet slides smoothly into screen as ONE single image (frames 0..16)
   const enterT = easeOutCubic(clamp(localF / 16, 0, 1));
-  const slideX = Math.round(lerp(width * 0.85, 0, enterT));
-  const sheetAlpha = clamp(localF / 7, 0.15, 1);
+  let slideX = Math.round(lerp(width * 0.85, 0, enterT));
+  let sheetAlpha = clamp(localF / 7, 0.15, 1);
+
+  if (data.slideOut) {
+    const exitFrames = 12;
+    const exitStart = Math.max(20, shot.durationFrames - exitFrames);
+    if (localF >= exitStart) {
+      const p = clamp((localF - exitStart) / exitFrames, 0, 1);
+      const exitEased = p * p * p;
+      slideX = Math.round(lerp(0, -width * 0.9, exitEased));
+      sheetAlpha = clamp(1 - exitEased * 0.85, 0.12, 1);
+    }
+  }
 
   const sheet = getOrBuildSummarySheet(width, height, data);
 

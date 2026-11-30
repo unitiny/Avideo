@@ -9,6 +9,7 @@ import {
   drawStyledPlaceholder,
   easeOutBack,
   roundRect,
+  wrapLines,
   type SceneRenderContext,
 } from './primitives';
 
@@ -2538,11 +2539,1589 @@ function renderV4SliceAerospace(
   drawV4OuterFrameAndProgress(ctx, frame, totalFrames, width, height, stage, goldCol, data.kicker);
 }
 
+/* ============================================================================
+ * V4 GENERIC DATA-DRIVEN STYLE: `v4_dynamic_beats`
+ * 100% manifest-driven pure-black 4-side-safe kinetic poster showcase for any
+ * daily infographic poster (supports both 2:3 and 9:16 posters with ZERO
+ * horizontal text clipping!):
+ * - Act 0 (Establishing): Full unclipped poster + holographic scanline & particles
+ * - Beats 1..N: Subtle outside veil -> in-place 3D glowing artwork lift clamped
+ *   cleanly inside safe stage -> corner reticle -> frosted obsidian HUD card
+ * - Finale: Full unclipped poster + diagonal sheen sweep + bottom takeaway pill
+ * ========================================================================== */
+function renderV4DynamicBeats(
+  rc: SceneRenderContext,
+  data: AnimatedPosterStageData,
+  img: HTMLImageElement | null | undefined,
+  nat: { natW: number; natH: number } | null
+): void {
+  const { ctx, frame, localFrame: localF, timeline } = rc;
+  const { width, height, totalFrames } = timeline;
+  const stage = getV4SafeStageRect(width, height);
+  const accent = data.accentColor || '#38BDF8';
+  const beats = Array.isArray(data.beats) ? data.beats : [];
+  const holdStart =
+    data.revealHoldStartFrame ??
+    (beats.length > 0 ? Math.max(...beats.map((b) => b.exitFrame)) : Math.max(0, rc.shot.durationFrames - 36));
+
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(0, 0, width, height);
+
+  // Determine active beat
+  let activeIdx = -1;
+  for (let i = 0; i < beats.length; i++) {
+    if (localF >= beats[i].enterFrame && localF < beats[i].exitFrame) {
+      activeIdx = i;
+      break;
+    }
+  }
+
+  // Compute contain-fit poster rectangle inside stage so 100% of left/right text is ALWAYS unclipped!
+  const sidePad = 14;
+  const topSafePad = 86;
+  const botSafePad = 104;
+  const maxPosterW = stage.w - sidePad * 2;
+  const maxPosterH = stage.h - topSafePad - botSafePad;
+
+  let baseW = maxPosterW;
+  let baseH = maxPosterH;
+  if (nat) {
+    const aspect = nat.natW / Math.max(1, nat.natH);
+    baseW = maxPosterW;
+    baseH = baseW / aspect;
+    if (baseH > maxPosterH) {
+      baseH = maxPosterH;
+      baseW = baseH * aspect;
+    }
+  }
+
+  // Subtle vertical shift when a beat is active so the lifted band sits cleanly away from the HUD card
+  const targetShiftY = (b: PosterSpotlightBeat) => {
+    const midY = b.crop.y + b.crop.h * 0.5;
+    const preferTopHud = b.hudPosition === 'top' || (b.hudPosition !== 'bottom' && midY > 0.56);
+    // If HUD is at top, nudge poster gently down; if HUD is at bottom, nudge gently up
+    return preferTopHud ? 42 : -36;
+  };
+
+  let shiftY = 0;
+  let introScale = 1;
+  if (beats.length === 0 || localF < beats[0].enterFrame) {
+    const firstEnter = beats.length > 0 ? Math.max(12, beats[0].enterFrame) : 24;
+    const t = easeOutCubic(clamp(localF / firstEnter, 0, 1));
+    introScale = lerp(0.97, 1.0, t);
+    shiftY = lerp(16, 0, t);
+  } else if (activeIdx >= 0) {
+    const cur = beats[activeIdx];
+    const prevY = activeIdx > 0 ? targetShiftY(beats[activeIdx - 1]) : 0;
+    const t = easeInOutCubic(clamp((localF - cur.enterFrame) / 12, 0, 1));
+    shiftY = lerp(prevY, targetShiftY(cur), t);
+  } else if (localF >= holdStart) {
+    const lastY = beats.length > 0 ? targetShiftY(beats[beats.length - 1]) : 0;
+    const t = easeOutCubic(clamp((localF - holdStart) / 14, 0, 1));
+    shiftY = lerp(lastY, 0, t);
+  } else {
+    const lastPassed = [...beats].reverse().find((b) => localF >= b.exitFrame);
+    if (lastPassed) {
+      shiftY = targetShiftY(lastPassed);
+    }
+  }
+
+  const drawW = baseW * introScale;
+  const drawH = baseH * introScale;
+  const posterX = stage.x + (stage.w - drawW) * 0.5;
+  const posterY = stage.y + topSafePad + (maxPosterH - drawH) * 0.5 + shiftY;
+
+  const mapNormToScreen = (nx: number, ny: number) => ({
+    x: posterX + nx * drawW,
+    y: posterY + ny * drawH,
+  });
+
+  ctx.save();
+  roundRect(ctx, stage.x, stage.y, stage.w, stage.h, stage.r);
+  ctx.clip();
+
+  // Subtle ambient radial backdrop behind poster so pure-black margins feel intentional and premium
+  const bgGlow = ctx.createRadialGradient(
+    stage.x + stage.w * 0.5,
+    posterY + drawH * 0.48,
+    120,
+    stage.x + stage.w * 0.5,
+    posterY + drawH * 0.48,
+    stage.w * 0.85
+  );
+  bgGlow.addColorStop(0, `${accent}1A`);
+  bgGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = bgGlow;
+  ctx.fillRect(stage.x, stage.y, stage.w, stage.h);
+
+  // Draw crisp full unclipped poster inside rounded frame
+  if (img && nat) {
+    ctx.save();
+    roundRect(ctx, posterX, posterY, drawW, drawH, 18);
+    ctx.clip();
+    ctx.drawImage(img, 0, 0, nat.natW, nat.natH, posterX, posterY, drawW, drawH);
+    ctx.restore();
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.lineWidth = 1.5;
+    roundRect(ctx, posterX, posterY, drawW, drawH, 18);
+    ctx.stroke();
+  } else {
+    drawStyledPlaceholder(ctx, posterX, posterY, drawW, drawH, true);
+  }
+
+  // Subtle ambient particles matching themeFx
+  const particleCount = data.themeFx === 'aerospace_launch' ? 14 : 10;
+  for (let i = 0; i < particleCount; i++) {
+    const phase = (localF * 0.016 + i * (1 / particleCount)) % 1;
+    const px = stage.x + 36 + ((i * 197 + 41) % (stage.w - 72));
+    const py = lerp(stage.y + stage.h - 24, stage.y + 24, phase);
+    const pAlpha = Math.sin(phase * Math.PI) * 0.4;
+    ctx.fillStyle =
+      i % 2 === 0
+        ? `rgba(255, 255, 255, ${pAlpha * 0.65})`
+        : data.themeFx === 'inflation_alert'
+          ? `rgba(248, 113, 113, ${pAlpha})`
+          : data.themeFx === 'aerospace_launch'
+            ? `rgba(251, 191, 36, ${pAlpha})`
+            : `rgba(56, 189, 248, ${pAlpha})`;
+    ctx.beginPath();
+    ctx.arc(px, py, i % 3 === 0 ? 2.6 : 1.7, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // ACT 0: Holographic scanline sweep across the full unclipped poster
+  const introEnd = beats.length > 0 ? beats[0].enterFrame : 26;
+  if (localF < introEnd) {
+    const scanP = clamp(localF / Math.max(12, introEnd), 0, 1);
+    const scanY = lerp(posterY, posterY + drawH, easeInOutCubic(scanP));
+    const beamG = ctx.createLinearGradient(0, scanY - 56, 0, scanY + 56);
+    beamG.addColorStop(0, 'rgba(255, 255, 255, 0)');
+    beamG.addColorStop(0.46, `${accent}3A`);
+    beamG.addColorStop(0.5, 'rgba(255, 255, 255, 0.9)');
+    beamG.addColorStop(0.54, `${accent}3A`);
+    beamG.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = beamG;
+    ctx.fillRect(posterX, scanY - 56, drawW, 112);
+  }
+
+  // ACTIVE BEAT: Soft outside veil + Unclipped In-Place 3D Lift + Reticle + Frosted HUD Card
+  if (activeIdx >= 0 && img && nat) {
+    const beat = beats[activeIdx];
+    const age = localF - beat.enterFrame;
+    const rem = beat.exitFrame - localF;
+    const alpha = clamp(age / 7, 0, 1) * clamp(rem / 7, 0, 1);
+    const beatAccent = beat.accentColor || accent;
+
+    const tl = mapNormToScreen(beat.crop.x, beat.crop.y);
+    const br = mapNormToScreen(beat.crop.x + beat.crop.w, beat.crop.y + beat.crop.h);
+
+    // Gentle dark veil outside the highlighted vertical band inside the poster
+    ctx.save();
+    roundRect(ctx, posterX, posterY, drawW, drawH, 18);
+    ctx.clip();
+    ctx.fillStyle = `rgba(3, 6, 13, ${0.58 * alpha})`;
+    if (tl.y > posterY) {
+      ctx.fillRect(posterX, posterY, drawW, Math.max(0, tl.y - posterY));
+    }
+    if (br.y < posterY + drawH) {
+      ctx.fillRect(posterX, br.y, drawW, Math.max(0, posterY + drawH - br.y));
+    }
+    ctx.restore();
+
+    // In-place 3D levitated tile clamped strictly inside [stage.x + 10, stage.x + stage.w - 10]
+    const liftPop = easeOutBack(clamp(age / 11, 0, 1));
+    const liftPx = lerp(0, 8, liftPop);
+    const scaleBoost = lerp(1.0, 1.022, clamp(age / 12, 0, 1));
+    const rawW = Math.max(16, br.x - tl.x);
+    const rawH = Math.max(16, br.y - tl.y);
+    const maxLiftW = stage.w - 20;
+    const dstW = Math.min(maxLiftW, rawW * scaleBoost);
+    const dstH = rawH * (dstW / rawW);
+    const centerX = clamp((tl.x + br.x) * 0.5, stage.x + 10 + dstW * 0.5, stage.x + stage.w - 10 - dstW * 0.5);
+    const centerY = (tl.y + br.y) * 0.5 - liftPx;
+    const dstX = centerX - dstW * 0.5;
+    const dstY = centerY - dstH * 0.5;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    // Ambient shadow
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.56)';
+    roundRect(ctx, tl.x + 4, tl.y + 8, rawW - 8, rawH, 14);
+    ctx.fill();
+
+    // Glowing elevated artwork
+    ctx.shadowColor = beatAccent;
+    ctx.shadowBlur = 24;
+    ctx.fillStyle = '#050810';
+    roundRect(ctx, dstX, dstY, dstW, dstH, 14);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    ctx.save();
+    roundRect(ctx, dstX, dstY, dstW, dstH, 14);
+    ctx.clip();
+    ctx.drawImage(
+      img,
+      beat.crop.x * nat.natW,
+      beat.crop.y * nat.natH,
+      Math.max(1, beat.crop.w * nat.natW),
+      Math.max(1, beat.crop.h * nat.natH),
+      dstX,
+      dstY,
+      dstW,
+      dstH
+    );
+
+    // Diagonal shimmer sweep on entry
+    if (age >= 4 && age <= 24) {
+      const sp = clamp((age - 4) / 20, 0, 1);
+      const sx = lerp(dstX - 100, dstX + dstW + 100, sp);
+      const g = ctx.createLinearGradient(sx - 75, dstY, sx + 75, dstY + dstH * 0.6);
+      g.addColorStop(0, 'rgba(255,255,255,0)');
+      g.addColorStop(0.5, 'rgba(255,255,255,0.22)');
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(dstX, dstY, dstW, dstH);
+    }
+    ctx.restore();
+
+    ctx.strokeStyle = beatAccent;
+    ctx.lineWidth = 3;
+    roundRect(ctx, dstX, dstY, dstW, dstH, 14);
+    ctx.stroke();
+
+    // Precision corner brackets
+    const bLen = 20;
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 3.2;
+    ctx.lineCap = 'round';
+    const corners: Array<[number, number, number, number]> = [
+      [dstX + 8, dstY + 8, 1, 1],
+      [dstX + dstW - 8, dstY + 8, -1, 1],
+      [dstX + 8, dstY + dstH - 8, 1, -1],
+      [dstX + dstW - 8, dstY + dstH - 8, -1, -1],
+    ];
+    for (const [x0, y0, dx, dy] of corners) {
+      ctx.beginPath();
+      ctx.moveTo(x0, y0 + dy * bLen);
+      ctx.lineTo(x0, y0);
+      ctx.lineTo(x0 + dx * bLen, y0);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Frosted obsidian HUD callout card placed cleanly above or below lifted tile
+    const hudX = stage.hudX;
+    const hudW = stage.hudW;
+    const hasChips = Array.isArray(beat.chips) && beat.chips.length > 0;
+    const detailText = beat.calloutDetail || '';
+    ctx.font = `700 24px ${FONT}`;
+    const detailLines = detailText ? wrapLines(ctx, detailText, hudW - 48).slice(0, 2) : [];
+    const hudH =
+      98 +
+      (detailLines.length > 0 ? detailLines.length * 32 + 8 : 0) +
+      (hasChips ? 54 : 0);
+
+    const cropMidY = beat.crop.y + beat.crop.h * 0.5;
+    const preferTop = beat.hudPosition === 'top' || (beat.hudPosition !== 'bottom' && cropMidY > 0.56);
+    const hudY = preferTop ? stage.hudTop + 50 : stage.hudBottom - hudH;
+    const slideOffset = lerp(preferTop ? -16 : 16, 0, easeOutCubic(clamp(age / 9, 0, 1)));
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(0, slideOffset);
+
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.8)';
+    ctx.shadowBlur = 26;
+    ctx.shadowOffsetY = 8;
+    ctx.fillStyle = 'rgba(7, 11, 20, 0.95)';
+    roundRect(ctx, hudX, hudY, hudW, hudH, 20);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
+
+    ctx.strokeStyle = beatAccent;
+    ctx.lineWidth = 2.4;
+    roundRect(ctx, hudX, hudY, hudW, hudH, 20);
+    ctx.stroke();
+
+    ctx.fillStyle = beatAccent;
+    roundRect(ctx, hudX + 10, hudY + 14, 6, hudH - 28, 3);
+    ctx.fill();
+
+    // Row 1: Badge pill + counter or stamp
+    ctx.font = `800 21px ${MONO}, ${FONT}`;
+    const badgeLabel = beat.badge || `FOCUS ${activeIdx + 1}`;
+    const badgeW = Math.min(hudW * 0.58, ctx.measureText(badgeLabel).width + 26);
+    ctx.fillStyle = `${beatAccent}26`;
+    roundRect(ctx, hudX + 26, hudY + 14, badgeW, 32, 8);
+    ctx.fill();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = beatAccent;
+    ctx.fillText(badgeLabel, hudX + 39, hudY + 30.5, badgeW - 22);
+
+    if (beat.counter) {
+      const cT = easeOutCubic(clamp((age - 3) / 22, 0, 1));
+      const curVal = lerp(beat.counter.startValue, beat.counter.endValue, cT);
+      const dec = beat.counter.decimals ?? 0;
+      const valStr = `${beat.counter.prefix ?? ''}${curVal.toFixed(dec)}${beat.counter.suffix ?? ''}`;
+      ctx.textAlign = 'right';
+      ctx.font = `900 30px ${MONO}, ${FONT}`;
+      ctx.fillStyle = '#FEF08A';
+      ctx.fillText(valStr, hudX + hudW - 22, hudY + 31);
+    } else if (beat.stampText) {
+      ctx.textAlign = 'right';
+      ctx.font = `900 22px ${FONT}`;
+      ctx.fillStyle = '#FEF08A';
+      ctx.fillText(beat.stampText, hudX + hudW - 22, hudY + 30.5);
+    }
+
+    // Row 2: Title
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.font = `900 31px ${FONT}`;
+    ctx.fillStyle = '#F8FAFC';
+    ctx.fillText(beat.calloutTitle, hudX + 26, hudY + 54, hudW - 48);
+
+    // Row 3: Detail
+    let curY = hudY + 94;
+    if (detailLines.length > 0) {
+      ctx.font = `700 24px ${FONT}`;
+      ctx.fillStyle = '#CBD5E1';
+      for (const line of detailLines) {
+        ctx.fillText(line, hudX + 26, curY, hudW - 48);
+        curY += 32;
+      }
+      curY += 6;
+    }
+
+    // Row 4: Chips
+    if (hasChips && beat.chips) {
+      const chips = beat.chips.slice(0, 3);
+      const chipGap = 12;
+      const chipW = Math.floor((hudW - 52 - chipGap * (chips.length - 1)) / chips.length);
+      chips.forEach((chip, cIdx) => {
+        const cx0 = hudX + 26 + cIdx * (chipW + chipGap);
+        const col = chip.color || beatAccent;
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
+        roundRect(ctx, cx0, curY, chipW, 42, 10);
+        ctx.fill();
+        ctx.strokeStyle = `${col}66`;
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+
+        ctx.textBaseline = 'middle';
+        ctx.textAlign = 'left';
+        ctx.font = `700 19px ${FONT}`;
+        ctx.fillStyle = '#94A3B8';
+        ctx.fillText(chip.label, cx0 + 12, curY + 21, chipW * 0.48);
+
+        ctx.textAlign = 'right';
+        ctx.font = `900 21px ${MONO}, ${FONT}`;
+        ctx.fillStyle = col;
+        ctx.fillText(chip.value, cx0 + chipW - 12, curY + 21, chipW * 0.52);
+      });
+    }
+
+    ctx.restore();
+  }
+
+  // FINALE: Full unclipped poster diagonal sheen + bottom takeaway pill
+  if (localF >= holdStart) {
+    const finAge = localF - holdStart;
+    const finT = easeOutCubic(clamp(finAge / 14, 0, 1));
+    const sheenX = lerp(posterX - 180, posterX + drawW + 180, clamp(finAge / 28, 0, 1));
+    ctx.save();
+    roundRect(ctx, posterX, posterY, drawW, drawH, 18);
+    ctx.clip();
+    const sGrad = ctx.createLinearGradient(sheenX - 120, posterY, sheenX + 120, posterY + drawH * 0.45);
+    sGrad.addColorStop(0, 'rgba(255,255,255,0)');
+    sGrad.addColorStop(0.5, `${accent}3A`);
+    sGrad.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = sGrad;
+    ctx.fillRect(posterX, posterY, drawW, drawH);
+    ctx.restore();
+
+    if (data.bottomTicker) {
+      drawDaylightPillCard(
+        ctx,
+        stage.hudX,
+        stage.hudBottom - 88,
+        stage.hudW,
+        84,
+        accent,
+        data.bottomTicker,
+        finT,
+        undefined,
+        false
+      );
+    }
+  }
+
+  ctx.restore();
+  drawV4OuterFrameAndProgress(ctx, frame, totalFrames, width, height, stage, accent, data.kicker);
+}
+
+/* ============================================================================
+ * V4 GENERIC DATA-DRIVEN STYLE B: `v4_lens_dossier`
+ * Distinct visual grammar: Optical Glass Loupe + Kinetic 270° Arc Gauge /
+ * Tilted Tactical Stamp Slam + Ultra-Slim Safe-Margin Editorial Ribbon.
+ * Zero big dark HUD boxes covering the artwork; crisp unclipped 2:3 framing!
+ * ========================================================================== */
+function renderV4LensDossier(
+  rc: SceneRenderContext,
+  data: AnimatedPosterStageData,
+  img: HTMLImageElement | null | undefined,
+  nat: { natW: number; natH: number } | null
+): void {
+  const { ctx, frame, localFrame: localF, timeline } = rc;
+  const { width, height, totalFrames } = timeline;
+  const stage = getV4SafeStageRect(width, height);
+  const accent = data.accentColor || '#FBBF24';
+  const crimson = '#F87171';
+  const beats = Array.isArray(data.beats) ? data.beats : [];
+  const holdStart =
+    data.revealHoldStartFrame ??
+    (beats.length > 0 ? Math.max(...beats.map((b) => b.exitFrame)) : Math.max(0, rc.shot.durationFrames - 36));
+
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(0, 0, width, height);
+
+  let activeIdx = -1;
+  for (let i = 0; i < beats.length; i++) {
+    if (localF >= beats[i].enterFrame && localF < beats[i].exitFrame) {
+      activeIdx = i;
+      break;
+    }
+  }
+
+  // Contain-fit poster rectangle with generous top/bottom safe zones for slim editorial ribbons
+  const sidePad = 14;
+  const topSafePad = 88;
+  const botSafePad = 108;
+  const maxPosterW = stage.w - sidePad * 2;
+  const maxPosterH = stage.h - topSafePad - botSafePad;
+
+  let baseW = maxPosterW;
+  let baseH = maxPosterH;
+  if (nat) {
+    const aspect = nat.natW / Math.max(1, nat.natH);
+    baseW = maxPosterW;
+    baseH = baseW / aspect;
+    if (baseH > maxPosterH) {
+      baseH = maxPosterH;
+      baseW = baseH * aspect;
+    }
+  }
+
+  const introEnd = beats.length > 0 ? Math.max(14, beats[0].enterFrame) : 22;
+  const introT = easeOutCubic(clamp(localF / introEnd, 0, 1));
+  const posterX = stage.x + (stage.w - baseW) * 0.5;
+  const posterY = stage.y + topSafePad + (maxPosterH - baseH) * 0.5;
+
+  const mapNorm = (nx: number, ny: number) => ({
+    x: posterX + nx * baseW,
+    y: posterY + ny * baseH,
+  });
+
+  ctx.save();
+  roundRect(ctx, stage.x, stage.y, stage.w, stage.h, stage.r);
+  ctx.clip();
+
+  // Warm crimson-gold atmospheric rim light behind poster
+  const rimG = ctx.createRadialGradient(
+    stage.x + stage.w * 0.5,
+    posterY + baseH * 0.35,
+    80,
+    stage.x + stage.w * 0.5,
+    posterY + baseH * 0.45,
+    stage.w * 0.85
+  );
+  rimG.addColorStop(0, 'rgba(248, 113, 113, 0.22)');
+  rimG.addColorStop(0.5, 'rgba(251, 191, 36, 0.10)');
+  rimG.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = rimG;
+  ctx.fillRect(stage.x, stage.y, stage.w, stage.h);
+
+  // ACT 0 (0..introEnd): Horizontal Split-Shutter Reveal from Center + Sonar Pulse Rings
+  if (img && nat) {
+    ctx.save();
+    roundRect(ctx, posterX, posterY, baseW, baseH, 18);
+    ctx.clip();
+
+    if (localF < introEnd) {
+      const revealH = Math.max(4, baseH * introT);
+      const revealY = posterY + (baseH - revealH) * 0.5;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(posterX, revealY, baseW, revealH);
+      ctx.clip();
+      ctx.drawImage(img, 0, 0, nat.natW, nat.natH, posterX, posterY, baseW, baseH);
+      ctx.restore();
+
+      // Blazing gold-red laser shutters along the expanding top & bottom reveal seams
+      const drawSeam = (sy: number) => {
+        const sg = ctx.createLinearGradient(0, sy - 18, 0, sy + 18);
+        sg.addColorStop(0, 'rgba(251, 191, 36, 0)');
+        sg.addColorStop(0.5, 'rgba(254, 240, 138, 0.95)');
+        sg.addColorStop(1, 'rgba(248, 113, 113, 0)');
+        ctx.fillStyle = sg;
+        ctx.fillRect(posterX, sy - 18, baseW, 36);
+      };
+      drawSeam(revealY);
+      drawSeam(revealY + revealH);
+    } else {
+      ctx.drawImage(img, 0, 0, nat.natW, nat.natH, posterX, posterY, baseW, baseH);
+    }
+    ctx.restore();
+
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.35)';
+    ctx.lineWidth = 2;
+    roundRect(ctx, posterX, posterY, baseW, baseH, 18);
+    ctx.stroke();
+
+    // Expanding sonar shockwave rings pulsing from upper artwork center during intro
+    if (localF < introEnd + 14) {
+      const origin = mapNorm(0.36, 0.22);
+      for (let r = 0; r < 2; r++) {
+        const rp = clamp((localF - r * 6) / 22, 0, 1);
+        if (rp <= 0 || rp >= 1) continue;
+        ctx.save();
+        ctx.strokeStyle = `rgba(251, 191, 36, ${(1 - rp) * 0.85})`;
+        ctx.lineWidth = lerp(6, 1.5, rp);
+        ctx.beginPath();
+        ctx.arc(origin.x, origin.y, lerp(24, 240, easeOutCubic(rp)), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+  } else {
+    drawStyledPlaceholder(ctx, posterX, posterY, baseW, baseH, true);
+  }
+
+  // Rising golden embers along the margins (distinct warm kinetic energy)
+  for (let i = 0; i < 12; i++) {
+    const phase = (localF * 0.022 + i * 0.083) % 1;
+    const isLeft = i % 2 === 0;
+    const ex = isLeft ? stage.x + 22 + ((i * 29) % 44) : stage.x + stage.w - 22 - ((i * 31) % 44);
+    const ey = lerp(stage.y + stage.h - 40, stage.y + 40, phase);
+    const eAlpha = Math.sin(phase * Math.PI) * 0.72;
+    ctx.fillStyle = i % 3 === 0 ? `rgba(248, 113, 113, ${eAlpha})` : `rgba(251, 191, 36, ${eAlpha})`;
+    ctx.beginPath();
+    ctx.arc(ex, ey, lerp(3.4, 1.4, phase), 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // ACTIVE BEAT: Subtle band highlight + Large Adaptive Optical Loupe (Dwell -> Glide & Morph -> Dwell) + Non-Overlapping Gauge/Stamp + Sleek Ribbon
+  if (activeIdx >= 0 && img && nat) {
+    const beat = beats[activeIdx];
+    const age = localF - beat.enterFrame;
+    const dur = Math.max(1, beat.exitFrame - beat.enterFrame);
+    const rem = beat.exitFrame - localF;
+    const alpha = clamp(age / 7, 0, 1) * clamp(rem / 7, 0, 1);
+    const beatCol = beat.accentColor || accent;
+
+    const tl = mapNorm(beat.crop.x, beat.crop.y);
+    const br = mapNorm(beat.crop.x + beat.crop.w, beat.crop.y + beat.crop.h);
+    const bandW = Math.max(20, br.x - tl.x);
+    const bandH = Math.max(20, br.y - tl.y);
+
+    // Determine ribbon placement early so loupe clamping and focus pill never collide with it
+    const ribX = stage.hudX;
+    const ribW = stage.hudW;
+    const ribH = 86;
+    const cropMidY = beat.crop.y + beat.crop.h * 0.5;
+    const ribTop = beat.hudPosition === 'top' || (beat.hudPosition !== 'bottom' && cropMidY > 0.62);
+    const ribY = ribTop ? stage.hudTop + 34 : stage.hudBottom - ribH;
+
+    // Subtle warm-dark vignette outside active horizontal band so the whole poster stays legible while spotlighting the active section
+    ctx.save();
+    roundRect(ctx, posterX, posterY, baseW, baseH, 18);
+    ctx.clip();
+    ctx.fillStyle = `rgba(6, 5, 10, ${0.52 * alpha})`;
+    if (tl.y > posterY) ctx.fillRect(posterX, posterY, baseW, Math.max(0, tl.y - posterY));
+    if (br.y < posterY + baseH) ctx.fillRect(posterX, br.y, baseW, Math.max(0, posterY + baseH - br.y));
+    ctx.restore();
+
+    // Glowing red-gold tactical scanning frame around the active band
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = beatCol;
+    ctx.lineWidth = 2.8;
+    ctx.shadowColor = beatCol;
+    ctx.shadowBlur = 14;
+    roundRect(ctx, tl.x, tl.y, bandW, bandH, 14);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // Animated dashed guide rail along top of active band
+    ctx.strokeStyle = 'rgba(254, 240, 138, 0.70)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([14, 10]);
+    ctx.lineDashOffset = -age * 1.8;
+    ctx.beginPath();
+    ctx.moveTo(tl.x + 14, tl.y);
+    ctx.lineTo(br.x - 14, tl.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    // CONTENT-AWARE WAYPOINT CHOREOGRAPHY: Dwell on Focus #1 (44%) -> Smooth S-Glide & Morph (18%) -> Dwell on Focus #2 (38%)
+    const pts =
+      Array.isArray(beat.focusPoints) && beat.focusPoints.length > 0
+        ? beat.focusPoints
+        : [
+            { x: beat.crop.x + beat.crop.w * 0.28, y: beat.crop.y + beat.crop.h * 0.5, zoom: 1.24, radius: 220 },
+            { x: beat.crop.x + beat.crop.w * 0.72, y: beat.crop.y + beat.crop.h * 0.5, zoom: 1.24, radius: 220 },
+          ];
+
+    const getRX = (p: (typeof pts)[number]) => p.radiusX ?? p.radius ?? 220;
+    const getRY = (p: (typeof pts)[number]) => p.radiusY ?? p.radius ?? 220;
+
+    let loupeNormX = pts[0].x;
+    let loupeNormY = pts[0].y;
+    let targetZoom = pts[0].zoom ?? 1.24;
+    let targetRX = getRX(pts[0]);
+    let targetRY = getRY(pts[0]);
+    let activeFocusLabel = pts[0].label ?? '';
+    let activeLabelPos = pts[0].labelPosition;
+    let lockPulseAge = age;
+    let isGliding = false;
+
+    if (pts.length >= 2) {
+      const dwell1End = Math.round(dur * 0.44);
+      const glideEnd = Math.round(dur * 0.62);
+      if (age <= dwell1End) {
+        loupeNormX = pts[0].x;
+        loupeNormY = pts[0].y;
+        targetZoom = pts[0].zoom ?? 1.24;
+        targetRX = getRX(pts[0]);
+        targetRY = getRY(pts[0]);
+        activeFocusLabel = pts[0].label ?? '';
+        activeLabelPos = pts[0].labelPosition;
+        lockPulseAge = age;
+      } else if (age < glideEnd) {
+        const gt = easeInOutCubic(clamp((age - dwell1End) / Math.max(1, glideEnd - dwell1End), 0, 1));
+        loupeNormX = lerp(pts[0].x, pts[1].x, gt);
+        loupeNormY = lerp(pts[0].y, pts[1].y, gt);
+        targetZoom = lerp(pts[0].zoom ?? 1.24, pts[1].zoom ?? 1.24, gt);
+        targetRX = lerp(getRX(pts[0]), getRX(pts[1]), gt);
+        targetRY = lerp(getRY(pts[0]), getRY(pts[1]), gt);
+        activeFocusLabel = gt < 0.5 ? (pts[0].label ?? '') : (pts[1].label ?? '');
+        activeLabelPos = gt < 0.5 ? pts[0].labelPosition : pts[1].labelPosition;
+        lockPulseAge = 999;
+        isGliding = true;
+      } else {
+        loupeNormX = pts[1].x;
+        loupeNormY = pts[1].y;
+        targetZoom = pts[1].zoom ?? 1.24;
+        targetRX = getRX(pts[1]);
+        targetRY = getRY(pts[1]);
+        activeFocusLabel = pts[1].label ?? '';
+        activeLabelPos = pts[1].labelPosition;
+        lockPulseAge = age - glideEnd;
+      }
+    }
+
+    // Smooth entry spring + gentle optical settle & breathing during steady dwell
+    const loupePop = easeOutBack(clamp(age / 12, 0, 1));
+    const popScale = lerp(0.62, 1.0, loupePop);
+    const lockSettle = isGliding ? 0 : easeOutCubic(clamp(lockPulseAge / 14, 0, 1)) * 0.018;
+    const dwellBreath = isGliding ? 0 : Math.sin(age * 0.12) * 2.0;
+    const loupeRX = Math.min(stage.w * 0.47, targetRX * popScale);
+    const loupeRY = Math.min(stage.h * 0.34, targetRY * popScale);
+    const wideRatio = loupeRX / Math.max(1, loupeRY);
+    const barSmooth = clamp((wideRatio - 2.2) / 1.6, 0, 1);
+    const lensCornerR = lerp(Math.min(loupeRX, loupeRY), Math.min(loupeRY, 36), barSmooth);
+    const effectiveZoom = targetZoom + lockSettle;
+
+    const lCenter = mapNorm(loupeNormX, loupeNormY);
+    const topClamp = ribTop ? ribY + ribH + loupeRY + 16 : stage.y + loupeRY + 54;
+    const bottomClamp = ribTop ? stage.y + stage.h - loupeRY - 26 : ribY - loupeRY - 18;
+    const lcx = clamp(lCenter.x, stage.x + loupeRX + 14, stage.x + stage.w - loupeRX - 14);
+    const lcy = clamp(lCenter.y + dwellBreath, topClamp, Math.max(topClamp, bottomClamp));
+
+    // TRUE CONTENT-LOCKED SAMPLING: Always sample around exact (loupeNormX, loupeNormY) so edge targets stay 100% centered
+    const srcHalfW = ((loupeRX / baseW) * nat.natW) / effectiveZoom;
+    const srcHalfH = ((loupeRY / baseH) * nat.natH) / effectiveZoom;
+    const srcX = clamp(loupeNormX * nat.natW - srcHalfW, 0, Math.max(0, nat.natW - srcHalfW * 2));
+    const srcY = clamp(loupeNormY * nat.natH - srcHalfH, 0, Math.max(0, nat.natH - srcHalfH * 2));
+
+    // Precompute gauge geometry (if active) so focus pill automatically avoids it
+    const hasGauge = Boolean(beat.counter);
+    const gaugeX = stage.x + stage.w - 112;
+    const gaugeY = posterY + baseH * 0.185;
+    const gaugeR = 82;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+
+    // Expanding target-lock shockwave contour matching exact lens silhouette
+    if (lockPulseAge >= 1 && lockPulseAge <= 20) {
+      const lp = clamp((lockPulseAge - 1) / 19, 0, 1);
+      const expand = lerp(6, 46, easeOutCubic(lp));
+      ctx.save();
+      ctx.strokeStyle = `rgba(254, 240, 138, ${(1 - lp) * 0.84})`;
+      ctx.lineWidth = lerp(5.0, 1.4, lp);
+      roundRect(
+        ctx,
+        lcx - loupeRX - expand,
+        lcy - loupeRY - expand,
+        (loupeRX + expand) * 2,
+        (loupeRY + expand) * 2,
+        lensCornerR + expand
+      );
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Sleek brushed-metal optical magnifying handle anchored neatly to the lower curved arc (fades away on full-width reading bar)
+    const handleFade = clamp((440 - loupeRX) / 50, 0, 1);
+    if (handleFade > 0.05) {
+      const isRightSide = lcx > stage.x + stage.w * 0.56;
+      const handleAng = isRightSide ? Math.PI * 0.74 : Math.PI * 0.26;
+      // Anchor smoothly on the curved corner arc of the stadium/circle lens
+      const arcCenterX = isRightSide ? lcx - (loupeRX - lensCornerR) : lcx + (loupeRX - lensCornerR);
+      const arcCenterY = lcy + (loupeRY - lensCornerR);
+      const hx0 = arcCenterX + Math.cos(handleAng) * (lensCornerR + 4);
+      const hy0 = arcCenterY + Math.sin(handleAng) * (lensCornerR + 4);
+      const hx1 = arcCenterX + Math.cos(handleAng) * (lensCornerR + 62);
+      const hy1 = arcCenterY + Math.sin(handleAng) * (lensCornerR + 62);
+      ctx.save();
+      ctx.globalAlpha = alpha * handleFade;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.72)';
+      ctx.lineWidth = 20;
+      ctx.beginPath();
+      ctx.moveTo(hx0, hy0 + 4);
+      ctx.lineTo(hx1, hy1 + 4);
+      ctx.stroke();
+
+      const hGrad = ctx.createLinearGradient(hx0, hy0, hx1, hy1);
+      hGrad.addColorStop(0, beatCol);
+      hGrad.addColorStop(0.35, '#1E293B');
+      hGrad.addColorStop(1, '#0F172A');
+      ctx.strokeStyle = hGrad;
+      ctx.lineWidth = 14;
+      ctx.beginPath();
+      ctx.moveTo(hx0, hy0);
+      ctx.lineTo(hx1, hy1);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(254, 240, 138, 0.58)';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(hx0, hy0);
+      ctx.lineTo(hx1, hy1);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Soft elevated drop shadow behind optical glass lens
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.90)';
+    ctx.shadowBlur = 38;
+    ctx.shadowOffsetY = 14;
+    ctx.fillStyle = '#070A12';
+    roundRect(ctx, lcx - loupeRX, lcy - loupeRY, loupeRX * 2, loupeRY * 2, lensCornerR);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
+
+    // Magnified real poster pixels clipped inside optical lens
+    ctx.save();
+    roundRect(
+      ctx,
+      lcx - loupeRX + 3,
+      lcy - loupeRY + 3,
+      Math.max(4, loupeRX * 2 - 6),
+      Math.max(4, loupeRY * 2 - 6),
+      Math.max(2, lensCornerR - 3)
+    );
+    ctx.clip();
+    ctx.drawImage(
+      img,
+      srcX,
+      srcY,
+      Math.max(1, srcHalfW * 2),
+      Math.max(1, srcHalfH * 2),
+      lcx - loupeRX,
+      lcy - loupeRY,
+      loupeRX * 2,
+      loupeRY * 2
+    );
+
+    // Subtle edge bevel vignette inside glass so center text stays 100% razor-sharp
+    const maxR = Math.max(loupeRX, loupeRY);
+    const innerEdge = ctx.createRadialGradient(lcx, lcy, maxR * 0.76, lcx, lcy, maxR * 1.05);
+    innerEdge.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    innerEdge.addColorStop(1, 'rgba(0, 0, 0, 0.28)');
+    ctx.fillStyle = innerEdge;
+    ctx.fillRect(lcx - loupeRX, lcy - loupeRY, loupeRX * 2, loupeRY * 2);
+
+    // Delicate top-left optical specular sheen (never washes out center typography)
+    const glintG = ctx.createLinearGradient(
+      lcx - loupeRX,
+      lcy - loupeRY,
+      lcx - loupeRX * 0.18,
+      lcy - loupeRY * 0.05
+    );
+    glintG.addColorStop(0, 'rgba(255, 255, 255, 0.24)');
+    glintG.addColorStop(0.55, 'rgba(255, 255, 255, 0.03)');
+    glintG.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = glintG;
+    ctx.fillRect(lcx - loupeRX, lcy - loupeRY, loupeRX * 2, loupeRY * 2);
+    ctx.restore();
+
+    // Twin-layer glowing metallic rim + crisp inner white glass bevel
+    ctx.shadowColor = beatCol;
+    ctx.shadowBlur = 18;
+    ctx.strokeStyle = beatCol;
+    ctx.lineWidth = 5.5;
+    roundRect(ctx, lcx - loupeRX, lcy - loupeRY, loupeRX * 2, loupeRY * 2, lensCornerR);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+    ctx.lineWidth = 1.5;
+    roundRect(
+      ctx,
+      lcx - loupeRX + 4.5,
+      lcy - loupeRY + 4.5,
+      Math.max(4, loupeRX * 2 - 9),
+      Math.max(4, loupeRY * 2 - 9),
+      Math.max(2, lensCornerR - 4.5)
+    );
+    ctx.stroke();
+
+    // Smoothly flowing outer dashed precision telemetry track around exact lens perimeter
+    ctx.save();
+    ctx.strokeStyle = 'rgba(254, 240, 138, 0.76)';
+    ctx.lineWidth = 2.2;
+    ctx.setLineDash([20, 18]);
+    ctx.lineDashOffset = -age * 2.2;
+    roundRect(
+      ctx,
+      lcx - loupeRX - 10,
+      lcy - loupeRY - 10,
+      (loupeRX + 10) * 2,
+      (loupeRY + 10) * 2,
+      lensCornerR + 10
+    );
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    // Crisp floating focus pill with automatic gauge & ribbon collision avoidance
+    if (activeFocusLabel) {
+      ctx.font = `900 21px ${FONT}`;
+      const lw = ctx.measureText(activeFocusLabel).width + 32;
+      const lh = 36;
+      const lx = clamp(lcx - lw * 0.5, stage.x + 18, stage.x + stage.w - lw - 18);
+      const topLy = lcy - loupeRY - lh - 14;
+      const botLy = lcy + loupeRY + 14;
+
+      // Auto-flip to bottom rim if top rim would collide with the upper-right 98.5% gauge or top ribbon
+      const hitsGauge =
+        hasGauge &&
+        lx + lw + 12 > gaugeX - gaugeR &&
+        lx - 12 < gaugeX + gaugeR &&
+        topLy + lh + 12 > gaugeY - gaugeR &&
+        topLy - 12 < gaugeY + gaugeR;
+      const hitsTopRibbon = ribTop && topLy < ribY + ribH + 10;
+      const useBottom =
+        activeLabelPos === 'bottom' ||
+        (activeLabelPos !== 'top' && (hitsGauge || hitsTopRibbon) && botLy + lh < (ribTop ? stage.y + stage.h - 14 : ribY - 12));
+
+      const ly = useBottom ? botLy : Math.max(stage.hudTop + 44, topLy);
+      ctx.fillStyle = 'rgba(8, 11, 20, 0.95)';
+      roundRect(ctx, lx, ly, lw, lh, 18);
+      ctx.fill();
+      ctx.strokeStyle = beatCol;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#FEF08A';
+      ctx.fillText(activeFocusLabel, lx + lw * 0.5, ly + lh * 0.5 + 1);
+    }
+    ctx.restore();
+
+    // NON-OVERLAPPING SIGNATURE WIDGET:
+    // - 270° Circular Peak Gauge tucked cleanly in upper-right dark server-rack backdrop (0% text overlap!)
+    // - Tilted Tactical Stamp Slam placed cleanly over lower-right cityscape (0% text overlap!)
+    if (beat.counter) {
+      const cT = easeOutCubic(clamp((age - 4) / 24, 0, 1));
+      const curVal = lerp(beat.counter.startValue, beat.counter.endValue, cT);
+      const dec = beat.counter.decimals ?? 1;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
+      ctx.shadowBlur = 24;
+      ctx.fillStyle = 'rgba(11, 10, 18, 0.92)';
+      ctx.beginPath();
+      ctx.arc(gaugeX, gaugeY, gaugeR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+
+      const startA = Math.PI * 0.75;
+      const sweepMax = Math.PI * 1.5;
+      ctx.lineWidth = 9.5;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.beginPath();
+      ctx.arc(gaugeX, gaugeY, gaugeR - 18, startA, startA + sweepMax);
+      ctx.stroke();
+
+      const frac = clamp(curVal / 100, 0.05, 1);
+      const arcG = ctx.createLinearGradient(gaugeX - 66, gaugeY, gaugeX + 66, gaugeY);
+      arcG.addColorStop(0, '#F59E0B');
+      arcG.addColorStop(1, '#EF4444');
+      ctx.strokeStyle = arcG;
+      ctx.beginPath();
+      ctx.arc(gaugeX, gaugeY, gaugeR - 18, startA, startA + sweepMax * frac);
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `900 32px ${MONO}, ${FONT}`;
+      ctx.fillStyle = '#FEF08A';
+      ctx.fillText(`${curVal.toFixed(dec)}${beat.counter.suffix ?? ''}`, gaugeX, gaugeY - 4);
+      ctx.font = `800 16px ${FONT}`;
+      ctx.fillStyle = '#FCA5A5';
+      ctx.fillText('算子硬件峰值', gaugeX, gaugeY + 26);
+      ctx.restore();
+    } else if (beat.stampText) {
+      const sAge = age - 8;
+      if (sAge >= 0) {
+        const slamT = easeOutBack(clamp(sAge / 9, 0, 1));
+        const sc = lerp(2.05, 1.0, slamT);
+        const sx = stage.x + stage.w - 134;
+        const sy = posterY + baseH * 0.79;
+        ctx.save();
+        ctx.globalAlpha = alpha * clamp(sAge / 4, 0, 1);
+        ctx.translate(sx, sy);
+        ctx.rotate(-0.1);
+        ctx.scale(sc, sc);
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
+        ctx.shadowBlur = 18;
+        ctx.fillStyle = 'rgba(185, 28, 28, 0.94)';
+        roundRect(ctx, -110, -28, 220, 56, 10);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = '#FEF08A';
+        ctx.lineWidth = 3.2;
+        ctx.stroke();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = `900 25px ${FONT}`;
+        ctx.fillStyle = '#FEF08A';
+        ctx.fillText(beat.stampText, 0, 2);
+        ctx.restore();
+      }
+    }
+
+    // SLEEK SAFE-MARGIN EDITORIAL RIBBON placed cleanly away from the active focal band (zero occlusion!)
+    const slideY = lerp(ribTop ? -18 : 18, 0, easeOutCubic(clamp(age / 9, 0, 1)));
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(0, slideY);
+    const rGrad = ctx.createLinearGradient(ribX, ribY, ribX + ribW, ribY);
+    rGrad.addColorStop(0, 'rgba(30, 12, 16, 0.96)');
+    rGrad.addColorStop(0.55, 'rgba(18, 12, 18, 0.96)');
+    rGrad.addColorStop(1, 'rgba(38, 24, 10, 0.96)');
+    ctx.fillStyle = rGrad;
+    roundRect(ctx, ribX, ribY, ribW, ribH, 16);
+    ctx.fill();
+    ctx.strokeStyle = beatCol;
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+
+    // Left vertical tag pill
+    ctx.fillStyle = beatCol;
+    roundRect(ctx, ribX + 12, ribY + 14, 118, 60, 10);
+    ctx.fill();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `900 22px ${MONO}, ${FONT}`;
+    ctx.fillStyle = '#09090B';
+    ctx.fillText(`0${activeIdx + 1} / 0${beats.length}`, ribX + 71, ribY + 44);
+
+    // Bold 2-line editorial headline + sub-note
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.font = `900 29px ${FONT}`;
+    ctx.fillStyle = '#FEF9C3';
+    ctx.fillText(beat.calloutTitle, ribX + 146, ribY + 12, ribW - 166);
+    if (beat.calloutDetail) {
+      ctx.font = `700 21px ${FONT}`;
+      ctx.fillStyle = '#CBD5E1';
+      ctx.fillText(beat.calloutDetail, ribX + 146, ribY + 49, ribW - 166);
+    }
+    ctx.restore();
+  }
+
+  // FINALE: Full unclipped poster + golden-crimson sheen + bottom ticker ribbon
+  if (localF >= holdStart) {
+    const finAge = localF - holdStart;
+    const finT = easeOutCubic(clamp(finAge / 14, 0, 1));
+    const sheenX = lerp(posterX - 180, posterX + baseW + 180, clamp(finAge / 28, 0, 1));
+    ctx.save();
+    roundRect(ctx, posterX, posterY, baseW, baseH, 18);
+    ctx.clip();
+    const sGrad = ctx.createLinearGradient(sheenX - 120, posterY, sheenX + 120, posterY + baseH * 0.45);
+    sGrad.addColorStop(0, 'rgba(255,255,255,0)');
+    sGrad.addColorStop(0.45, 'rgba(251, 191, 36, 0.28)');
+    sGrad.addColorStop(0.55, 'rgba(248, 113, 113, 0.22)');
+    sGrad.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = sGrad;
+    ctx.fillRect(posterX, posterY, baseW, baseH);
+    ctx.restore();
+
+    if (data.bottomTicker) {
+      drawDaylightPillCard(
+        ctx,
+        stage.hudX,
+        stage.hudBottom - 88,
+        stage.hudW,
+        84,
+        crimson,
+        data.bottomTicker,
+        finT,
+        undefined,
+        false
+      );
+    }
+  }
+
+  ctx.restore();
+  drawV4OuterFrameAndProgress(ctx, frame, totalFrames, width, height, stage, accent, data.kicker);
+}
+
+/* ============================================================================
+ * V4 GENERIC DATA-DRIVEN STYLE C: `v4_orbital_split`
+ * Distinct visual grammar: Deep-Space Starfield Warp + Receding Blueprint Backdrop
+ * + Glowing Orbital Tether Beam + Side-Sliding Magnified Close-Up Deck!
+ * Zero visual fatigue after Style A (in-place lift) & Style B (optical glass loupe).
+ * ========================================================================== */
+function renderV4OrbitalSplit(
+  rc: SceneRenderContext,
+  data: AnimatedPosterStageData,
+  img: HTMLImageElement | null | undefined,
+  nat: { natW: number; natH: number } | null
+): void {
+  const { ctx, frame, localFrame: localF, timeline } = rc;
+  const { width, height, totalFrames } = timeline;
+  const stage = getV4SafeStageRect(width, height);
+  const accent = data.accentColor || '#38BDF8';
+  const gold = '#FBBF24';
+  const beats = Array.isArray(data.beats) ? data.beats : [];
+  const holdStart =
+    data.revealHoldStartFrame ??
+    (beats.length > 0 ? Math.max(...beats.map((b) => b.exitFrame)) : Math.max(0, rc.shot.durationFrames - 36));
+
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(0, 0, width, height);
+
+  let activeIdx = -1;
+  for (let i = 0; i < beats.length; i++) {
+    if (localF >= beats[i].enterFrame && localF < beats[i].exitFrame) {
+      activeIdx = i;
+      break;
+    }
+  }
+
+  // Contain-fit full poster geometry
+  const sidePad = 14;
+  const topSafePad = 88;
+  const botSafePad = 104;
+  const maxPosterW = stage.w - sidePad * 2;
+  const maxPosterH = stage.h - topSafePad - botSafePad;
+
+  let fullW = maxPosterW;
+  let fullH = maxPosterH;
+  if (nat) {
+    const aspect = nat.natW / Math.max(1, nat.natH);
+    fullW = maxPosterW;
+    fullH = fullW / aspect;
+    if (fullH > maxPosterH) {
+      fullH = maxPosterH;
+      fullW = fullH * aspect;
+    }
+  }
+
+  // Calculate backdrop recession progress (0 = full crisp poster, 1 = slightly receded deep-space backdrop)
+  let recessT = 0;
+  if (activeIdx >= 0) {
+    const b = beats[activeIdx];
+    const inT = easeOutCubic(clamp((localF - b.enterFrame) / 10, 0, 1));
+    const isLastBeat = activeIdx === beats.length - 1;
+    const outT = isLastBeat ? clamp((b.exitFrame - localF) / 10, 0, 1) : 1;
+    recessT = activeIdx === 0 ? inT * outT : outT;
+  } else if (localF >= holdStart) {
+    recessT = 1 - easeOutCubic(clamp((localF - holdStart) / 14, 0, 1));
+  } else if (beats.length > 0 && localF >= beats[0].enterFrame) {
+    recessT = 1;
+  }
+
+  const introEnd = beats.length > 0 ? Math.max(12, beats[0].enterFrame) : 22;
+  const introScale = localF < introEnd ? lerp(1.06, 1.0, easeOutCubic(clamp(localF / introEnd, 0, 1))) : 1.0;
+
+  ctx.save();
+  roundRect(ctx, stage.x, stage.y, stage.w, stage.h, stage.r);
+  ctx.clip();
+
+  // Deep-space starfield + slow orbital ring arcs in the background
+  const cxStage = stage.x + stage.w * 0.5;
+  const cyStage = stage.y + stage.h * 0.48;
+  const spaceGrad = ctx.createRadialGradient(cxStage, cyStage, 60, cxStage, cyStage, stage.h * 0.62);
+  spaceGrad.addColorStop(0, 'rgba(14, 38, 72, 0.45)');
+  spaceGrad.addColorStop(0.55, 'rgba(6, 14, 30, 0.25)');
+  spaceGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = spaceGrad;
+  ctx.fillRect(stage.x, stage.y, stage.w, stage.h);
+
+  // Twinkling cosmic starfield
+  for (let i = 0; i < 26; i++) {
+    const sx = stage.x + 24 + ((i * 173 + 53) % (stage.w - 48));
+    const sy = stage.y + 30 + ((i * 269 + localF * (0.4 + (i % 3) * 0.35)) % (stage.h - 60));
+    const twinkle = 0.28 + 0.52 * (0.5 + 0.5 * Math.sin(localF * 0.14 + i * 1.9));
+    ctx.fillStyle = i % 4 === 0 ? `rgba(251, 191, 36, ${twinkle})` : `rgba(186, 230, 253, ${twinkle})`;
+    ctx.beginPath();
+    ctx.arc(sx, sy, i % 5 === 0 ? 2.6 : 1.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Draw full poster (recedes gently into upper-center blueprint backdrop while a close-up deck slides in)
+  const bgScale = lerp(introScale, 0.84, recessT);
+  const bgW = fullW * bgScale;
+  const bgH = fullH * bgScale;
+  const bgX = stage.x + (stage.w - bgW) * 0.5;
+  const bgY = lerp(stage.y + topSafePad + (maxPosterH - fullH) * 0.5, stage.y + topSafePad + 8, recessT);
+
+  if (img && nat) {
+    ctx.save();
+    ctx.globalAlpha = lerp(1.0, 0.36, recessT);
+    roundRect(ctx, bgX, bgY, bgW, bgH, 16);
+    ctx.clip();
+    ctx.drawImage(img, 0, 0, nat.natW, nat.natH, bgX, bgY, bgW, bgH);
+    ctx.restore();
+
+    ctx.strokeStyle = `rgba(56, 189, 248, ${lerp(0.28, 0.45, recessT)})`;
+    ctx.lineWidth = 1.6;
+    roundRect(ctx, bgX, bgY, bgW, bgH, 16);
+    ctx.stroke();
+  } else {
+    drawStyledPlaceholder(ctx, bgX, bgY, bgW, bgH, true);
+  }
+
+  // Twin orbital satellite rings sweeping across the upper cosmos during intro & finale
+  if (localF < introEnd || localF >= holdStart) {
+    const ringAlpha =
+      localF < introEnd
+        ? clamp(localF / 6, 0, 1) * clamp((introEnd - localF) / 6, 0, 1)
+        : clamp((localF - holdStart) / 12, 0, 1);
+    const orbitY = bgY + bgH * 0.14;
+    ctx.save();
+    ctx.globalAlpha = ringAlpha * 0.88;
+    ctx.translate(cxStage, orbitY);
+    ctx.rotate(-0.14);
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.65)';
+    ctx.lineWidth = 2.4;
+    ctx.setLineDash([12, 10]);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, stage.w * 0.44, 66, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Moving bright satellite beacon along ellipse
+    const ang = localF * 0.11;
+    const satX = Math.cos(ang) * stage.w * 0.44;
+    const satY = Math.sin(ang) * 66;
+    ctx.fillStyle = '#FEF08A';
+    ctx.shadowColor = '#38BDF8';
+    ctx.shadowBlur = 18;
+    ctx.beginPath();
+    ctx.arc(satX, satY, 7.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // ACTIVE BEAT: Highlighted Source Node on Receding Blueprint + Glowing Orbital Tether + Floating Magnified Close-Up Deck!
+  if (activeIdx >= 0 && img && nat) {
+    const beat = beats[activeIdx];
+    const age = localF - beat.enterFrame;
+    const rem = beat.exitFrame - localF;
+    const alpha = clamp(age / 7, 0, 1) * clamp(rem / 7, 0, 1);
+    const beatCol = beat.accentColor || accent;
+
+    // 1. Source radar rectangle on the receded blueprint poster
+    const srcBx = bgX + beat.crop.x * bgW;
+    const srcBy = bgY + beat.crop.y * bgH;
+    const srcBw = beat.crop.w * bgW;
+    const srcBh = beat.crop.h * bgH;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = `${beatCol}24`;
+    roundRect(ctx, srcBx, srcBy, srcBw, srcBh, 10);
+    ctx.fill();
+    ctx.strokeStyle = beatCol;
+    ctx.lineWidth = 2.6;
+    ctx.stroke();
+    ctx.restore();
+
+    // 2. Floating Magnified Close-Up Deck sliding horizontally into lower/mid center stage
+    const slideDir = activeIdx % 2 === 0 ? 1 : -1;
+    const slideT = easeOutBack(clamp(age / 13, 0, 1));
+    const slideX = lerp(slideDir * 140, 0, slideT);
+
+    const deckW = stage.w - 36;
+    const deckX = stage.x + 18 + slideX;
+
+    // Measure exact crisp aspect ratio of the beat crop so magnified poster slice has 0 distortion!
+    const cropPixW = Math.max(1, beat.crop.w * nat.natW);
+    const cropPixH = Math.max(1, beat.crop.h * nat.natH);
+    const innerPad = 14;
+    const imgBoxW = deckW - innerPad * 2;
+    const maxImgBoxH = 560;
+    let imgBoxH = imgBoxW * (cropPixH / cropPixW);
+    let imgDrawW = imgBoxW;
+    if (imgBoxH > maxImgBoxH) {
+      imgBoxH = maxImgBoxH;
+      imgDrawW = imgBoxH * (cropPixW / cropPixH);
+    }
+
+    const hasChips = Array.isArray(beat.chips) && beat.chips.length > 0;
+    ctx.font = `700 24px ${FONT}`;
+    const detailLines = beat.calloutDetail ? wrapLines(ctx, beat.calloutDetail, deckW - 52).slice(0, 2) : [];
+    const headerH = 68;
+    const footerH =
+      88 +
+      (detailLines.length > 0 ? detailLines.length * 32 + 6 : 0) +
+      (hasChips ? 54 : 0);
+    const deckH = headerH + imgBoxH + footerH + 16;
+
+    // Anchor deck cleanly in the vertical sweet spot with breathing room above bottom Douyin safe zone
+    const deckY = clamp(stage.hudBottom - deckH - 8, stage.hudTop + 210, stage.hudBottom - deckH);
+
+    // 3. Luminous orbital tether beam connecting receded blueprint source box -> floating close-up deck!
+    const anchorSrcX = srcBx + srcBw * 0.5;
+    const anchorSrcY = srcBy + srcBh * 0.5;
+    const anchorDstX = deckX + deckW * 0.5;
+    const anchorDstY = deckY + 6;
+    ctx.save();
+    ctx.globalAlpha = alpha * 0.85;
+    ctx.strokeStyle = beatCol;
+    ctx.lineWidth = 2.6;
+    ctx.setLineDash([8, 8]);
+    ctx.lineDashOffset = -age * 2.5;
+    ctx.beginPath();
+    ctx.moveTo(anchorSrcX, anchorSrcY);
+    ctx.lineTo(anchorDstX, anchorDstY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Pulsing anchor radar dot on the blueprint
+    ctx.fillStyle = '#FFFFFF';
+    ctx.shadowColor = beatCol;
+    ctx.shadowBlur = 14;
+    ctx.beginPath();
+    ctx.arc(anchorSrcX, anchorSrcY, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // 4. Draw Floating Close-Up Orbital Deck Card
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.88)';
+    ctx.shadowBlur = 36;
+    ctx.shadowOffsetY = 14;
+    const cardBg = ctx.createLinearGradient(deckX, deckY, deckX, deckY + deckH);
+    cardBg.addColorStop(0, 'rgba(9, 17, 32, 0.97)');
+    cardBg.addColorStop(1, 'rgba(4, 8, 16, 0.98)');
+    ctx.fillStyle = cardBg;
+    roundRect(ctx, deckX, deckY, deckW, deckH, 24);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
+
+    ctx.strokeStyle = beatCol;
+    ctx.lineWidth = 2.8;
+    roundRect(ctx, deckX, deckY, deckW, deckH, 24);
+    ctx.stroke();
+
+    // Top Orbital Telemetry Header Bar
+    ctx.font = `800 21px ${MONO}, ${FONT}`;
+    const bLabel = beat.badge || `STAGE 0${activeIdx + 1}`;
+    const bW = Math.min(deckW * 0.56, ctx.measureText(bLabel).width + 28);
+    ctx.fillStyle = `${beatCol}28`;
+    roundRect(ctx, deckX + 20, deckY + 18, bW, 34, 9);
+    ctx.fill();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = beatCol;
+    ctx.fillText(bLabel, deckX + 34, deckY + 35, bW - 22);
+
+    // Right side of header: Live orbital counter OR beat step dots
+    if (beat.counter) {
+      const cT = easeOutCubic(clamp((age - 4) / 22, 0, 1));
+      const curVal = lerp(beat.counter.startValue, beat.counter.endValue, cT);
+      const dec = beat.counter.decimals ?? 0;
+      ctx.textAlign = 'right';
+      ctx.font = `900 32px ${MONO}, ${FONT}`;
+      ctx.fillStyle = gold;
+      ctx.fillText(
+        `${beat.counter.prefix ?? ''}${curVal.toFixed(dec)}${beat.counter.suffix ?? ''}`,
+        deckX + deckW - 22,
+        deckY + 35
+      );
+    } else {
+      // Orbital step indicator pills (e.g. ● ○ ○)
+      const dotR = 6;
+      const dotGap = 20;
+      const startDotX = deckX + deckW - 26 - (beats.length - 1) * dotGap;
+      for (let d = 0; d < beats.length; d++) {
+        ctx.fillStyle = d === activeIdx ? beatCol : 'rgba(255,255,255,0.22)';
+        ctx.beginPath();
+        ctx.arc(startDotX + d * dotGap, deckY + 35, d === activeIdx ? dotR + 2 : dotR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Crisp Magnified Poster Slice Window inside Deck
+    const imgDrawX = deckX + (deckW - imgDrawW) * 0.5;
+    const imgDrawY = deckY + headerH;
+    ctx.save();
+    roundRect(ctx, imgDrawX, imgDrawY, imgDrawW, imgBoxH, 14);
+    ctx.clip();
+    ctx.drawImage(
+      img,
+      beat.crop.x * nat.natW,
+      beat.crop.y * nat.natH,
+      cropPixW,
+      cropPixH,
+      imgDrawX,
+      imgDrawY,
+      imgDrawW,
+      imgBoxH
+    );
+
+    // Brief orbital cyan scan pulse on arrival
+    if (age >= 3 && age <= 22) {
+      const sp = clamp((age - 3) / 19, 0, 1);
+      const sy = lerp(imgDrawY, imgDrawY + imgBoxH, sp);
+      const sg = ctx.createLinearGradient(0, sy - 24, 0, sy + 24);
+      sg.addColorStop(0, 'rgba(56, 189, 248, 0)');
+      sg.addColorStop(0.5, 'rgba(186, 230, 253, 0.55)');
+      sg.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = sg;
+      ctx.fillRect(imgDrawX, sy - 24, imgDrawW, 48);
+    }
+    ctx.restore();
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+    ctx.lineWidth = 1.6;
+    roundRect(ctx, imgDrawX, imgDrawY, imgDrawW, imgBoxH, 14);
+    ctx.stroke();
+
+    // Footer Copy inside Deck
+    let curY = imgDrawY + imgBoxH + 18;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.font = `900 31px ${FONT}`;
+    ctx.fillStyle = '#F8FAFC';
+    ctx.fillText(beat.calloutTitle, deckX + 24, curY, deckW - 48);
+    curY += 42;
+
+    if (detailLines.length > 0) {
+      ctx.font = `700 24px ${FONT}`;
+      ctx.fillStyle = '#CBD5E1';
+      for (const line of detailLines) {
+        ctx.fillText(line, deckX + 24, curY, deckW - 48);
+        curY += 32;
+      }
+      curY += 8;
+    }
+
+    if (hasChips && beat.chips) {
+      const chips = beat.chips.slice(0, 3);
+      const chipGap = 12;
+      const chipW = Math.floor((deckW - 48 - chipGap * (chips.length - 1)) / chips.length);
+      chips.forEach((chip, cIdx) => {
+        const cx0 = deckX + 24 + cIdx * (chipW + chipGap);
+        const col = chip.color || beatCol;
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
+        roundRect(ctx, cx0, curY, chipW, 42, 10);
+        ctx.fill();
+        ctx.strokeStyle = `${col}77`;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        ctx.textBaseline = 'middle';
+        ctx.textAlign = 'left';
+        ctx.font = `700 19px ${FONT}`;
+        ctx.fillStyle = '#94A3B8';
+        ctx.fillText(chip.label, cx0 + 12, curY + 21, chipW * 0.46);
+
+        ctx.textAlign = 'right';
+        ctx.font = `900 21px ${MONO}, ${FONT}`;
+        ctx.fillStyle = col;
+        ctx.fillText(chip.value, cx0 + chipW - 12, curY + 21, chipW * 0.54);
+      });
+    }
+
+    ctx.restore();
+  }
+
+  // FINALE: Full poster returns to 100% crisp clarity + golden starlight sheen + bottom ticker
+  if (localF >= holdStart) {
+    const finAge = localF - holdStart;
+    const finT = easeOutCubic(clamp(finAge / 14, 0, 1));
+    const sheenX = lerp(bgX - 180, bgX + bgW + 180, clamp(finAge / 28, 0, 1));
+    ctx.save();
+    roundRect(ctx, bgX, bgY, bgW, bgH, 16);
+    ctx.clip();
+    const sGrad = ctx.createLinearGradient(sheenX - 120, bgY, sheenX + 120, bgY + bgH * 0.45);
+    sGrad.addColorStop(0, 'rgba(255,255,255,0)');
+    sGrad.addColorStop(0.5, 'rgba(251, 191, 36, 0.28)');
+    sGrad.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = sGrad;
+    ctx.fillRect(bgX, bgY, bgW, bgH);
+    ctx.restore();
+
+    if (data.bottomTicker) {
+      drawDaylightPillCard(
+        ctx,
+        stage.hudX,
+        stage.hudBottom - 88,
+        stage.hudW,
+        84,
+        gold,
+        data.bottomTicker,
+        finT,
+        undefined,
+        false
+      );
+    }
+  }
+
+  ctx.restore();
+  drawV4OuterFrameAndProgress(ctx, frame, totalFrames, width, height, stage, accent, data.kicker);
+}
+
+function easeInCubic(t: number): number {
+  const x = clamp(t, 0, 1);
+  return x * x * x;
+}
+
+/**
+ * STYLE V5: `v5_clean_slide` (V5 纯净整图滑入/静停/滑出)
+ * - Displays the original poster 100% unmodified (zero zoom boxes, zero loupes, zero overlays/tickers)
+ * - Smooth whole-image slide-in from right (0..16f) -> rock-steady hold -> smooth slide-out to left (dur-14..dur)
+ */
+function renderV5CleanSlidePoster(
+  rc: SceneRenderContext,
+  data: AnimatedPosterStageData,
+  img: HTMLImageElement | null | undefined,
+  nat: { natW: number; natH: number } | null
+): void {
+  const { ctx, frame, localFrame: localF, shot, timeline } = rc;
+  const { width, height, totalFrames } = timeline;
+  const dur = Math.max(36, shot.durationFrames);
+
+  // Pure obsidian black backdrop
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(0, 0, width, height);
+
+  // Clean horizontal slide-in (0..16f) -> steady reading hold -> slide-out ((dur-14)..dur)
+  const enterFrames = 16;
+  const exitFrames = 14;
+  const exitStart = Math.max(enterFrames + 6, dur - exitFrames);
+
+  let translateX = 0;
+  let alpha = 1;
+  if (localF < enterFrames) {
+    const t = easeOutCubic(clamp(localF / enterFrames, 0, 1));
+    translateX = Math.round(lerp(width * 0.92, 0, t));
+    alpha = clamp(localF / 7, 0.15, 1);
+  } else if (localF >= exitStart) {
+    const t = easeInCubic(clamp((localF - exitStart) / exitFrames, 0, 1));
+    translateX = Math.round(lerp(0, -width * 0.92, t));
+    alpha = clamp(1 - t * 0.82, 0.12, 1);
+  }
+
+  // Fit original poster cleanly inside generous Douyin left/right safe margins (100% untouched aspect ratio, maximized inside safe area)
+  const padX = data.safeMarginX ?? 72;
+  const padTop = 34;
+  const padBottom = 40;
+  const availW = width - padX * 2;
+  const availH = height - padTop - padBottom;
+
+  let drawW = availW;
+  let drawH = availH;
+  if (nat) {
+    const imgAspect = nat.natW / Math.max(1, nat.natH);
+    const boxAspect = availW / Math.max(1, availH);
+    if (imgAspect > boxAspect) {
+      drawW = availW;
+      drawH = Math.round(availW / imgAspect);
+    } else {
+      drawH = availH;
+      drawW = Math.round(availH * imgAspect);
+    }
+  }
+  const drawX = Math.round((width - drawW) / 2);
+  const drawY = Math.round(padTop + (availH - drawH) / 2);
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(translateX, 0);
+
+  // Subtle shadow & rounded 16px framing (never touches or obscures poster content)
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
+  ctx.shadowBlur = 30;
+  ctx.fillStyle = '#05070B';
+  roundRect(ctx, drawX, drawY, drawW, drawH, 16);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  ctx.save();
+  roundRect(ctx, drawX, drawY, drawW, drawH, 16);
+  ctx.clip();
+  if (img && nat) {
+    ctx.drawImage(img, 0, 0, nat.natW, nat.natH, drawX, drawY, drawW, drawH);
+  } else {
+    drawStyledPlaceholder(ctx, drawX, drawY, drawW, drawH, true);
+  }
+  ctx.restore();
+
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+  ctx.lineWidth = 1.5;
+  roundRect(ctx, drawX, drawY, drawW, drawH, 16);
+  ctx.stroke();
+
+  ctx.restore();
+
+  // Consistent razor-thin top gold progress bar (outside poster content)
+  const progress = clamp(frame / Math.max(1, totalFrames - 1), 0, 1);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+  ctx.fillRect(0, 8, width, 5);
+  ctx.fillStyle = data.accentColor || '#FACC15';
+  ctx.fillRect(0, 8, Math.max(14, width * progress), 5);
+}
+
 /**
  * Scene: animated_poster_stage
- * Poster animator supporting both original fullscreen styles and v4 4-side-safe kinetic slice styles:
+ * Poster animator supporting original fullscreen styles, v4 kinetic slice styles,
+ * and v5 clean whole-image slide-in/hold/slide-out:
+ * - `v5_clean_slide` (V5: 100% original poster, pure slide-in/hold/slide-out, zero boxes/overlays)
  * - `camera_crash_tour` / `split_prism_compare` / `spotlight_popout` / `parallax_orbital_flight`
  * - `v4_slice_inflation` / `v4_slice_compute` / `v4_slice_aerospace`
+ * - `v4_dynamic_beats` / `v4_lens_dossier` / `v4_orbital_split`
  */
 export function renderAnimatedPosterStageScene(
   rc: SceneRenderContext,
@@ -2552,7 +4131,15 @@ export function renderAnimatedPosterStageScene(
   const nat = getPosterNaturalSize(img);
   const style = data.presentationStyle ?? 'camera_crash_tour';
 
-  if (style === 'v4_slice_inflation') {
+  if (style === 'v5_clean_slide') {
+    renderV5CleanSlidePoster(rc, data, img, nat);
+  } else if (style === 'v4_dynamic_beats') {
+    renderV4DynamicBeats(rc, data, img, nat);
+  } else if (style === 'v4_lens_dossier') {
+    renderV4LensDossier(rc, data, img, nat);
+  } else if (style === 'v4_orbital_split') {
+    renderV4OrbitalSplit(rc, data, img, nat);
+  } else if (style === 'v4_slice_inflation') {
     renderV4SliceInflation(rc, data, img, nat);
   } else if (style === 'v4_slice_compute') {
     renderV4SliceCompute(rc, data, img, nat);

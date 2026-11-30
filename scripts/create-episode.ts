@@ -349,8 +349,32 @@ export function buildEpisodeManifest(input: CreateEpisodeInput): EpisodeManifest
         data: {
           ...marketBoard,
           theme: resolvedStyleDef.tokens.mode,
-          safeInset: bp.rendererVersion >= 2,
-          polished: bp.rendererVersion >= 2,
+          safeInset: bp.rendererVersion >= 2 || recipe.id === 'morning-brief-v5',
+          polished: bp.rendererVersion >= 2 || recipe.id === 'morning-brief-v5',
+          ...(recipe.id === 'morning-brief-v5' ? { showAxisBounds: true } : {}),
+        },
+      };
+    }
+
+    if (bp.kind === 'animated_poster_stage') {
+      return {
+        ...baseMeta,
+        kind: 'animated_poster_stage',
+        title: `${dateLabel} ${bp.role}`,
+        subtitle: 'V5 原图纯净滑入/静停/滑出展示（无遮挡无画框）',
+        editorialCraft: '原图完整呈现 + 平滑整图出入场动效',
+        focusGoal: '让观众完整阅读信息海报原图，不添加干扰性框选与遮挡',
+        data: {
+          theme: 'dark',
+          themeFx: 'cyber_compute',
+          presentationStyle: 'v5_clean_slide',
+          headerTag: bp.idPrefix.toUpperCase(),
+          kicker: bp.role,
+          headline: `${dateLabel} 事件海报原图`,
+          imageSrc: hook.posterSrc,
+          accentColor: resolvedStyleDef.tokens.accentPrimary,
+          bottomTicker: '',
+          beats: [],
         },
       };
     }
@@ -581,6 +605,7 @@ export function buildEpisodeManifest(input: CreateEpisodeInput): EpisodeManifest
       category: input.category?.trim() || recipe.category,
       tags,
       recipeId: recipe.id,
+      ...(recipe.allowNoHook ? { allowNoHook: true } : {}),
       theme: resolvedStyleDef.tokens.mode,
       versionTag: resolvedStyleDef.label,
       sourceSummary: market

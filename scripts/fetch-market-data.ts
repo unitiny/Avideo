@@ -303,13 +303,59 @@ export function resampleTo48Points(
 
   const out: number[] = [];
   const lastRawIndex = cleaned.length - 1;
-  for (let i = 0; i < TARGET_LEN; i++) {
-    const pos = (i / (TARGET_LEN - 1)) * lastRawIndex;
-    const lo = Math.floor(pos);
-    const hi = Math.min(lastRawIndex, Math.ceil(pos));
-    const frac = pos - lo;
-    const interpolated = cleaned[lo] + (cleaned[hi] - cleaned[lo]) * frac;
-    out.push(roundTo(interpolated, 2));
+  if (cleaned.length <= TARGET_LEN) {
+    for (let i = 0; i < TARGET_LEN; i++) {
+      const pos = (i / (TARGET_LEN - 1)) * lastRawIndex;
+      const lo = Math.floor(pos);
+      const hi = Math.min(lastRawIndex, Math.ceil(pos));
+      const frac = pos - lo;
+      const interpolated = cleaned[lo] + (cleaned[hi] - cleaned[lo]) * frac;
+      out.push(roundTo(interpolated, 2));
+    }
+  } else {
+    // Extrema-preserving bucket downsampling: preserves exact open, exact close,
+    // and true intraday highs/lows at their exact proportional time slots (1:1 exchange fidelity)
+    let globalMinIdx = 0;
+    let globalMaxIdx = 0;
+    for (let k = 1; k < cleaned.length; k++) {
+      if (cleaned[k] < cleaned[globalMinIdx]) globalMinIdx = k;
+      if (cleaned[k] > cleaned[globalMaxIdx]) globalMaxIdx = k;
+    }
+
+    for (let i = 0; i < TARGET_LEN; i++) {
+      if (i === 0) {
+        out.push(roundTo(cleaned[0], 2));
+        continue;
+      }
+      if (i === TARGET_LEN - 1) {
+        out.push(roundTo(cleaned[lastRawIndex], 2));
+        continue;
+      }
+      const start = Math.floor((i * cleaned.length) / TARGET_LEN);
+      const end = Math.max(start + 1, Math.floor(((i + 1) * cleaned.length) / TARGET_LEN));
+      let chosen = cleaned[Math.min(lastRawIndex, Math.floor((start + end - 1) / 2))];
+      if (globalMaxIdx >= start && globalMaxIdx < end) {
+        chosen = cleaned[globalMaxIdx];
+      } else if (globalMinIdx >= start && globalMinIdx < end) {
+        chosen = cleaned[globalMinIdx];
+      } else {
+        let sum = 0;
+        for (let j = start; j < end && j < cleaned.length; j++) sum += cleaned[j];
+        const avg = sum / Math.max(1, Math.min(end, cleaned.length) - start);
+        // Pick the real point inside the bucket closest to the bucket extreme if volatility spikes, else midpoint
+        let bestDev = -1;
+        let extremeVal = avg;
+        for (let j = start; j < end && j < cleaned.length; j++) {
+          const dev = Math.abs(cleaned[j] - avg);
+          if (dev > bestDev) {
+            bestDev = dev;
+            extremeVal = cleaned[j];
+          }
+        }
+        chosen = bestDev > 0.12 ? extremeVal : avg;
+      }
+      out.push(roundTo(chosen, 2));
+    }
   }
 
   if (typeof targetFinalChangePct === 'number' && Number.isFinite(targetFinalChangePct)) {
@@ -554,11 +600,14 @@ interface RawYahooChartResponse {
 async function fetchYahooChart(symbol: string): Promise<YahooChartPayload> {
   const encoded = encodeURIComponent(symbol);
   const dailyUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${encoded}?interval=1d&range=1mo`;
-  const intradayUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${encoded}?interval=5m&range=5d`;
+  const intraday2mUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${encoded}?interval=2m&range=5d`;
+  const intraday5mUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${encoded}?interval=5m&range=5d`;
 
   const [dailyRes, intradayRes] = await Promise.all([
     fetchJsonWithTimeout<RawYahooChartResponse>(dailyUrl),
-    fetchJsonWithTimeout<RawYahooChartResponse>(intradayUrl),
+    fetchJsonWithTimeout<RawYahooChartResponse>(intraday2mUrl).catch(() =>
+      fetchJsonWithTimeout<RawYahooChartResponse>(intraday5mUrl)
+    ),
   ]);
 
   const dailyChart = dailyRes.chart?.result?.[0];
@@ -758,6 +807,7 @@ interface SinaMinRow {
   time: string;
   price: number;
   volume: number;
+  prevSettle?: number;
 }
 
 async function fetchSinaGlobalFuturesMinLine(symbol: string): Promise<SinaMinRow[]> {
@@ -776,14 +826,39 @@ async function fetchSinaGlobalFuturesMinLine(symbol: string): Promise<SinaMinRow
     }
   }
 
+  let parsedPrevSettle: number | undefined;
   for (const entry of flatItems) {
     if (Array.isArray(entry)) {
-      // [time, price, avg, volume, ...]
-      const time = String(entry[0] ?? '');
-      const price = Number(entry[1]);
-      const volume = Number(entry[3] ?? entry[2] ?? 0);
-      if (Number.isFinite(price) && price > 0) {
-        rows.push({ time, price, volume: Number.isFinite(volume) ? volume : 0 });
+      // Sina global futures minute-line format:
+      // Row 0 (10 cols): [tradeDate, prevSettle, exchange, "", time, price, vol, oi, avgPrice, fullTs]
+      // Row 1..N (6 cols): [time, price, vol, oi, avgPrice, fullTs]
+      if (entry.length >= 9 && /^\d{4}-\d{2}-\d{2}$/.test(String(entry[0] ?? ''))) {
+        const settle = Number(entry[1]);
+        if (Number.isFinite(settle) && settle > 0) parsedPrevSettle = settle;
+        const time = String(entry[4] ?? '');
+        const price = Number(entry[5]);
+        const volume = Number(entry[6] ?? 0);
+        if (Number.isFinite(price) && price > 0) {
+          rows.push({
+            time,
+            price,
+            volume: Number.isFinite(volume) ? volume : 0,
+            prevSettle: parsedPrevSettle,
+          });
+        }
+      } else {
+        const time = String(entry[0] ?? '');
+        const price = Number(entry[1]);
+        // entry[2] is real per-minute volume; entry[3] is open interest (nearly constant)
+        const volume = Number(entry[2] ?? 0);
+        if (Number.isFinite(price) && price > 0) {
+          rows.push({
+            time,
+            price,
+            volume: Number.isFinite(volume) ? volume : 0,
+            prevSettle: parsedPrevSettle,
+          });
+        }
       }
     } else if (entry && typeof entry === 'object') {
       const obj = entry as Record<string, unknown>;
@@ -1005,10 +1080,21 @@ async function fetchA50Hero(
     if (windowDaily.length >= 2) {
       const latest = windowDaily[windowDaily.length - 1];
       const prev = windowDaily[windowDaily.length - 2];
-      const latestClose = rt && rt.date === latest.date ? rt.price : latest.close;
-      const prevClose = rt && rt.date === latest.date && rt.prevSettle > 0 ? rt.prevSettle : prev.close;
+      const minLineSettle = minRows.find((m) => typeof m.prevSettle === 'number' && m.prevSettle > 0)?.prevSettle;
+      const latestClose =
+        rt && rt.price > 0
+          ? rt.price
+          : minRows.length > 0
+            ? minRows[minRows.length - 1].price
+            : latest.close;
+      const prevClose =
+        minLineSettle ??
+        (rt && rt.prevSettle > 0 ? rt.prevSettle : prev.close);
       const changePct = roundTo(((latestClose - prevClose) / prevClose) * 100, 2);
-      const openGapPct = roundTo(((latest.open - prevClose) / prevClose) * 100, 2);
+      const openGapPct = roundTo(
+        (((minRows[0]?.price ?? latest.open) - prevClose) / prevClose) * 100,
+        2
+      );
 
       const dailyCandles = sanitizeDailyCandles(
         windowDaily.slice(-5).map((r, idx, arr) =>

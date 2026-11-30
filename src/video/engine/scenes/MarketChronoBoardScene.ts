@@ -283,6 +283,285 @@ function drawCompactPolishedCommodityCard(
 }
 
 /**
+ * V5 Commodity Board:
+ * - Always displays core baseline commodities (COMEX 黄金 + WTI 原油) even when flat.
+ * - Conditionally displays other monitored assets (e.g. 天然气 / 比特币 / 铜) ONLY when
+ *   |changePct| >= thresholdPct, highlighted with an explicit 「异动」 badge and clean sparkline.
+ */
+function drawBaselinePlusAnomaliesCommodityCard(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  data: MarketBoardSceneData,
+  thresholdPct: number,
+  localF: number,
+  enterFrame: number,
+  activeGlow: boolean
+): void {
+  if (localF < enterFrame) return;
+
+  const p = getCardEnterProgress(localF, enterFrame, 16);
+  const e = easeOutCubic(p);
+
+  ctx.save();
+  ctx.globalAlpha = clamp(p * 1.6, 0, 1);
+  ctx.translate(0, lerp(30, 0, e));
+
+  if (activeGlow) {
+    ctx.shadowColor = 'rgba(245, 158, 11, 0.25)';
+    ctx.shadowBlur = 22;
+  }
+  const bg = ctx.createLinearGradient(x, y, x, y + h);
+  bg.addColorStop(0, activeGlow ? '#12192A' : '#0B111E');
+  bg.addColorStop(1, '#050810');
+  ctx.fillStyle = bg;
+  roundRect(ctx, x, y, w, h, 14);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  ctx.strokeStyle = activeGlow ? '#F59E0B' : 'rgba(255, 255, 255, 0.14)';
+  ctx.lineWidth = activeGlow ? 2 : 1.2;
+  ctx.stroke();
+
+  // Top specular rim
+  const rim = ctx.createLinearGradient(x + 18, y, x + w - 18, y);
+  rim.addColorStop(0, 'rgba(255,255,255,0)');
+  rim.addColorStop(0.5, activeGlow ? 'rgba(251, 191, 36, 0.38)' : 'rgba(255,255,255,0.16)');
+  rim.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = rim;
+  ctx.fillRect(x + 18, y + 1, w - 36, 1.5);
+
+  // Header row
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.font = `900 35px ${FONT}`;
+  ctx.fillStyle = '#FBBF24';
+  ctx.fillText(data.commodityHeadline, x + 22, y + 29, w - 300);
+
+  ctx.textAlign = 'right';
+  ctx.font = `700 20px ${MONO}, ${FONT}`;
+  ctx.fillStyle = '#94A3B8';
+  ctx.fillText(`金油常驻 · 其他≥${thresholdPct.toFixed(1)}%显异动`, x + w - 20, y + 29);
+
+  // Split watchlist into always-shown baseline (gold + crude oil) and conditional extra anomalies
+  const baselineIds = new Set(data.baselineCommodityIds ?? ['gold', 'crude-oil']);
+  const baselineItems = data.commodityWatchlist.filter((item) => baselineIds.has(item.id)).slice(0, 2);
+  const extraAnomalies = data.commodityWatchlist
+    .filter((item) => !baselineIds.has(item.id) && Math.abs(item.changePct) >= thresholdPct)
+    .sort((a, b) => Math.abs(b.changePct) - Math.abs(a.changePct))
+    .slice(0, 2);
+
+  const drawCommodityTile = (
+    tx: number,
+    ty: number,
+    tw: number,
+    th: number,
+    item: MarketBoardSceneData['commodityWatchlist'][number],
+    isAnomalyBadge: boolean,
+    sparkPoints?: number[]
+  ) => {
+    const isUp = item.changePct >= 0;
+    const accentRgb = isUp ? '239, 68, 68' : '16, 185, 129';
+    const numCol = isUp ? '#F87171' : '#34D399';
+
+    const tileBg = ctx.createLinearGradient(tx, ty, tx + tw, ty);
+    tileBg.addColorStop(0, isAnomalyBadge ? 'rgba(22, 18, 12, 0.96)' : 'rgba(8, 13, 24, 0.96)');
+    tileBg.addColorStop(1, `rgba(${accentRgb}, ${isAnomalyBadge ? 0.16 : 0.1})`);
+    ctx.fillStyle = tileBg;
+    roundRect(ctx, tx, ty, tw, th, 11);
+    ctx.fill();
+
+    ctx.strokeStyle = isAnomalyBadge
+      ? 'rgba(250, 204, 21, 0.62)'
+      : `rgba(${accentRgb}, 0.32)`;
+    ctx.lineWidth = isAnomalyBadge ? 1.8 : 1.3;
+    ctx.stroke();
+
+    // Left directional accent bar
+    ctx.fillStyle = isAnomalyBadge ? '#FACC15' : isUp ? '#EF4444' : '#10B981';
+    roundRect(ctx, tx + 2, ty + 14, 5, th - 28, 2.5);
+    ctx.fill();
+
+    // Right percentage badge
+    const pctBadgeW = isAnomalyBadge && sparkPoints ? 164 : 152;
+    const pctBadgeH = 54;
+    const pctBadgeX = tx + tw - pctBadgeW - 14;
+    const pctBadgeY = ty + (th - pctBadgeH) / 2;
+
+    ctx.fillStyle = `rgba(${accentRgb}, 0.16)`;
+    roundRect(ctx, pctBadgeX, pctBadgeY, pctBadgeW, pctBadgeH, 9);
+    ctx.fill();
+    ctx.strokeStyle = `rgba(${accentRgb}, 0.44)`;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    const sign = isUp ? '+' : '';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `900 36px ${MONO}`;
+    ctx.fillStyle = numCol;
+    ctx.fillText(
+      `${sign}${item.changePct.toFixed(2)}%`,
+      pctBadgeX + pctBadgeW / 2,
+      pctBadgeY + pctBadgeH / 2 + 1,
+      pctBadgeW - 12
+    );
+
+    // Optional compact real intraday sparkline (NO moving average line) for full-width single anomaly
+    let textMaxRight = pctBadgeX - 16;
+    if (isAnomalyBadge && sparkPoints && sparkPoints.length >= 2 && tw > 620) {
+      const sparkW = 240;
+      const sparkH = th - 22;
+      const sparkX = pctBadgeX - sparkW - 18;
+      const sparkY = ty + 11;
+      textMaxRight = sparkX - 18;
+
+      ctx.fillStyle = 'rgba(5, 8, 16, 0.78)';
+      roundRect(ctx, sparkX, sparkY, sparkW, sparkH, 8);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      let minV = 0;
+      let maxV = 0;
+      for (const v of sparkPoints) {
+        if (v < minV) minV = v;
+        if (v > maxV) maxV = v;
+      }
+      const span = Math.max(0.8, maxV - minV);
+      const padMin = minV - span * 0.16;
+      const padMax = maxV + span * 0.16;
+      const sx0 = sparkX + 10;
+      const sw0 = sparkW - 20;
+      const syTop = sparkY + 8;
+      const syBot = sparkY + sparkH - 8;
+      const mapSY = (v: number) => lerp(syBot, syTop, clamp((v - padMin) / (padMax - padMin), 0, 1));
+
+      // 0% dashed baseline
+      const zeroY = mapSY(0);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(sx0, zeroY);
+      ctx.lineTo(sx0 + sw0, zeroY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Pure price curve (zero moving average overlap)
+      const drawProg = clamp((localF - enterFrame - 4) / 26, 0, 1);
+      const endIdx = Math.max(1, Math.floor(drawProg * (sparkPoints.length - 1)));
+      ctx.strokeStyle = numCol;
+      ctx.lineWidth = 2.4;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      for (let i = 0; i <= endIdx; i++) {
+        const px = sx0 + (i / (sparkPoints.length - 1)) * sw0;
+        const py = mapSY(sparkPoints[i]);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    }
+
+    // Left title + optional 「异动」 badge + compact price subline
+    let nameX = tx + 18;
+    if (isAnomalyBadge) {
+      const badgeW = 66;
+      const badgeH = 30;
+      const badgeY = ty + (th - badgeH) / 2;
+      ctx.fillStyle = '#FACC15';
+      roundRect(ctx, nameX, badgeY, badgeW, badgeH, 6);
+      ctx.fill();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `900 20px ${FONT}`;
+      ctx.fillStyle = '#090D16';
+      ctx.fillText('异动', nameX + badgeW / 2, badgeY + badgeH / 2 + 1);
+      nameX += badgeW + 12;
+    }
+
+    const availNameW = Math.max(80, textMaxRight - nameX);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    if (item.priceText) {
+      ctx.font = `900 29px ${FONT}`;
+      ctx.fillStyle = '#F8FAFC';
+      ctx.fillText(item.name, nameX, ty + th * 0.36, availNameW);
+      ctx.font = `700 21px ${MONO}, ${FONT}`;
+      ctx.fillStyle = '#94A3B8';
+      ctx.fillText(item.priceText, nameX, ty + th * 0.72, availNameW);
+    } else {
+      ctx.font = `900 31px ${FONT}`;
+      ctx.fillStyle = '#F8FAFC';
+      ctx.fillText(item.name, nameX, ty + th / 2 + 1, availNameW);
+    }
+  };
+
+  const innerW = w - 44;
+  const gapX = 14;
+  const row1Y = y + 58;
+  const row1H = 86;
+  const halfW = Math.floor((innerW - gapX) / 2);
+
+  // Row 1: Baseline always-shown Gold + Crude Oil
+  baselineItems.forEach((item, idx) => {
+    const isAlsoAnomaly = Math.abs(item.changePct) >= thresholdPct;
+    drawCommodityTile(x + 22 + idx * (halfW + gapX), row1Y, halfW, row1H, item, isAlsoAnomaly);
+  });
+
+  // Row 2: Conditional extra anomalies (1 full-width highlighted card w/ sparkline, or 2 side-by-side cards, or calm note)
+  const row2Y = row1Y + row1H + 12;
+  const row2H = 90;
+  if (extraAnomalies.length === 1) {
+    const item = extraAnomalies[0];
+    const chart = data.commodityCharts[item.id];
+    drawCommodityTile(x + 22, row2Y, innerW, row2H, item, true, chart?.points);
+  } else if (extraAnomalies.length >= 2) {
+    extraAnomalies.forEach((item, idx) => {
+      drawCommodityTile(x + 22 + idx * (halfW + gapX), row2Y, halfW, row2H, item, true);
+    });
+  } else {
+    ctx.fillStyle = 'rgba(8, 13, 24, 0.85)';
+    roundRect(ctx, x + 22, row2Y, innerW, row2H, 11);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `700 26px ${FONT}`;
+    ctx.fillStyle = '#94A3B8';
+    ctx.fillText(
+      `其余大宗 / 加密品种（天然气 / 铜 / 比特币）均在 ±${thresholdPct.toFixed(1)}% 内平稳运行`,
+      x + 22 + innerW / 2,
+      row2Y + row2H / 2,
+      innerW - 24
+    );
+  }
+
+  // Bottom 2-line crisp summary
+  const textReveal = easeOutCubic(clamp((localF - enterFrame - 2) / 14, 0, 1));
+  if (textReveal > 0) {
+    ctx.save();
+    ctx.globalAlpha *= textReveal;
+    ctx.translate(0, lerp(14, 0, textReveal));
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.font = `600 32px ${FONT}`;
+    ctx.fillStyle = '#F1F5F9';
+    drawWrappedText(ctx, data.commodityReason, x + 22, y + 260, w - 44, 44);
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+/**
  * Animated brush-calligraphy two-tone hero title styled after the poster headlines:
  * jagged black/crimson paint splash ribbon + slanted white/gold extruded characters +
  * sweeping metallic sheen + rising golden embers.
@@ -552,10 +831,10 @@ export function renderMarketChronoBoardScene(
     ctx.fillRect(0, 0, width, height);
 
     // Full-bleed top hairline progress + symmetrical safe-margin card grid
-    const padX = 36;
-    const fullW = width - padX * 2; // 1008px
+    const padX = data.safeMarginX ?? 36;
+    const fullW = width - padX * 2;
     const gap = 16;
-    const colW = (fullW - gap) / 2; // 496px
+    const colW = (fullW - gap) / 2;
     const xLeft = padX;
     const xRight = padX + colW + gap;
 
@@ -565,9 +844,47 @@ export function renderMarketChronoBoardScene(
     ctx.fillStyle = '#FACC15';
     ctx.fillRect(0, 8, Math.max(12, width * progress), 5);
 
-    // Refined Brush Hero Title inside safe top lane
+    // Refined Brush Hero Title inside safe top lane (+ optional exact HH:MM timestamp line below)
     const heroTitle = data.centeredHeroTitle ?? episode.title;
-    drawAnimatedBrushHeroTitle(ctx, width, heroTitle, localF, false, 104, 76, 890);
+    const ribbonW = Math.min(890, fullW - 20);
+    if (data.heroTimestamp) {
+      drawAnimatedBrushHeroTitle(ctx, width, heroTitle, localF, false, 70, 66, ribbonW);
+
+      const tsAlpha = easeOutCubic(clamp((localF - 4) / 10, 0, 1));
+      ctx.save();
+      ctx.globalAlpha = tsAlpha;
+      ctx.font = `800 23px ${MONO}, ${FONT}`;
+      const tsText = data.heroTimestamp;
+      const textW = ctx.measureText(tsText).width;
+      const pillW = Math.min(fullW - 24, textW + 52);
+      const pillH = 36;
+      const pillX = (width - pillW) * 0.5;
+      const pillY = 114;
+
+      ctx.fillStyle = 'rgba(7, 10, 18, 0.94)';
+      roundRect(ctx, pillX, pillY, pillW, pillH, 18);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.52)';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      // Crisp live gold-amber indicator dot on left
+      ctx.fillStyle = '#FACC15';
+      ctx.beginPath();
+      ctx.arc(pillX + 20, pillY + pillH * 0.5, 4.8, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#FEF08A';
+      ctx.fillText(tsText, pillX + 34, pillY + pillH * 0.5 + 1);
+      ctx.restore();
+    } else {
+      drawAnimatedBrushHeroTitle(ctx, width, heroTitle, localF, false, 104, 76, ribbonW);
+    }
+
+    const showAxisBounds = Boolean(data.showAxisBounds);
+    const hideAvgLine = Boolean(data.hideAvgLine);
 
     // PART 1: US Markets (y = 158..340, summary y = 350..536)
     const usActive = activeStage === 0;
@@ -575,11 +892,15 @@ export function renderMarketChronoBoardScene(
       light: false,
       polished: true,
       activeGlow: usActive,
+      showAxisBounds,
+      hideAvgLine,
     });
     drawCleanIndexCard(ctx, xRight, 158, colW, 182, data.usIndices[1], localF, timing.usStart + 4, 'right', {
       light: false,
       polished: true,
       activeGlow: usActive,
+      showAxisBounds,
+      hideAvgLine,
     });
     drawTypewriterSummaryStrip(
       ctx,
@@ -610,11 +931,15 @@ export function renderMarketChronoBoardScene(
       light: false,
       polished: true,
       activeGlow: asiaActive,
+      showAxisBounds,
+      hideAvgLine,
     });
     drawCleanIndexCard(ctx, xRight, 550, colW, 182, data.asiaIndices[1], localF, timing.asiaStart + 4, 'right', {
       light: false,
       polished: true,
       activeGlow: asiaActive,
+      showAxisBounds,
+      hideAvgLine,
     });
     drawTypewriterSummaryStrip(
       ctx,
@@ -639,33 +964,11 @@ export function renderMarketChronoBoardScene(
       50
     );
 
-    // PART 3: Commodities (y = 942..1304, height = 362 with 2x2 big commodity cards + 35px/50px text)
+    // PART 3: Commodities (y = 942..1304, height = 362)
     const comActive = activeStage === 2;
     const thresholdPct = data.anomalyThresholdPct ?? 2.5;
-    const anomalies = selectAnomalousCommodities(data.commodityWatchlist, thresholdPct);
-    const anomCharts = anomalies
-      .map((a) => data.commodityCharts[a.id])
-      .filter((c): c is CleanIndexChartItem => Boolean(c));
-
-    if (anomCharts.length >= 2) {
-      drawCleanIndexCard(ctx, xLeft, 942, colW, 362, anomCharts[0], localF, timing.commodityStart, 'left', {
-        light: false,
-        polished: true,
-        activeGlow: comActive,
-      });
-      drawCleanIndexCard(ctx, xRight, 942, colW, 362, anomCharts[1], localF, timing.commodityStart + 4, 'right', {
-        light: false,
-        polished: true,
-        activeGlow: comActive,
-      });
-    } else if (anomCharts.length === 1) {
-      drawCleanIndexCard(ctx, xLeft, 942, fullW, 362, anomCharts[0], localF, timing.commodityStart, 'up', {
-        light: false,
-        polished: true,
-        activeGlow: comActive,
-      });
-    } else {
-      drawCompactPolishedCommodityCard(
+    if (data.commodityDisplayMode === 'baseline_plus_anomalies') {
+      drawBaselinePlusAnomaliesCommodityCard(
         ctx,
         xLeft,
         942,
@@ -677,6 +980,49 @@ export function renderMarketChronoBoardScene(
         timing.commodityStart,
         comActive
       );
+    } else {
+      const anomalies = selectAnomalousCommodities(data.commodityWatchlist, thresholdPct);
+      const anomCharts = anomalies
+        .map((a) => data.commodityCharts[a.id])
+        .filter((c): c is CleanIndexChartItem => Boolean(c));
+
+      if (anomCharts.length >= 2) {
+        drawCleanIndexCard(ctx, xLeft, 942, colW, 362, anomCharts[0], localF, timing.commodityStart, 'left', {
+          light: false,
+          polished: true,
+          activeGlow: comActive,
+          showAxisBounds,
+          hideAvgLine,
+        });
+        drawCleanIndexCard(ctx, xRight, 942, colW, 362, anomCharts[1], localF, timing.commodityStart + 4, 'right', {
+          light: false,
+          polished: true,
+          activeGlow: comActive,
+          showAxisBounds,
+          hideAvgLine,
+        });
+      } else if (anomCharts.length === 1) {
+        drawCleanIndexCard(ctx, xLeft, 942, fullW, 362, anomCharts[0], localF, timing.commodityStart, 'up', {
+          light: false,
+          polished: true,
+          activeGlow: comActive,
+          showAxisBounds,
+          hideAvgLine,
+        });
+      } else {
+        drawCompactPolishedCommodityCard(
+          ctx,
+          xLeft,
+          942,
+          fullW,
+          362,
+          data,
+          thresholdPct,
+          localF,
+          timing.commodityStart,
+          comActive
+        );
+      }
     }
 
     // PART 4: A50 Oversized Hero Card (y = 1318..1786, height = 468, leaving 134px bottom safe space)
@@ -687,6 +1033,8 @@ export function renderMarketChronoBoardScene(
       light: false,
       polished: true,
       activeGlow: activeStage === 3,
+      showAxisBounds,
+      hideAvgLine,
     });
     return;
   }

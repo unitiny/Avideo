@@ -565,3 +565,71 @@ test('[Dim 6] Rendering is 100% deterministic and meets <5ms/frame headless rend
     `Average render time ${avgMsPerFrame.toFixed(3)}ms/frame exceeded 5.0ms budget (total ${elapsedMs.toFixed(1)}ms)`
   );
 });
+
+// ============================================================================
+// Dimension 7: V5 Architecture Benchmark (No-Hook Direct Open, Clean Poster Slide,
+// Split Event Notes, Macro-Only Finale & Real Intraday Fidelity)
+// ============================================================================
+test('[Dim 7] 2026-11-30-v5 passes 0-error 0-warning validation, renders all 8 V5 scenes cleanly, and preserves historical 2026-11-30', () => {
+  const epV5 = loadDiskEpisode('2026-11-30-v5');
+  const epV4 = loadDiskEpisode('2026-11-30');
+
+  // Strict 0 errors & 0 warnings on V5 episode
+  const reportV5 = validateEpisodeManifest(epV5, {
+    strictAssetCheck: true,
+    projectRoot: PROJECT_ROOT,
+  });
+  assert.equal(reportV5.ok, true, `2026-11-30-v5 validation failed: ${JSON.stringify(reportV5.errors)}`);
+  assert.equal(
+    reportV5.warnings.length,
+    0,
+    `2026-11-30-v5 should have 0 warnings, got: ${JSON.stringify(reportV5.warnings)}`
+  );
+
+  // Historical 2026-11-30 (V4) remains completely valid and untouched
+  const reportV4 = validateEpisodeManifest(epV4, {
+    strictAssetCheck: true,
+    projectRoot: PROJECT_ROOT,
+  });
+  assert.equal(reportV4.ok, true, `Historical 2026-11-30 validation failed: ${JSON.stringify(reportV4.errors)}`);
+
+  // Verify V5 structural invariants: 8 scenes, direct market board open, alternating poster->note, macro finale
+  assert.equal(epV5.scenes.length, 8);
+  assert.equal(epV5.scenes[0].kind, 'market_chrono_board');
+  assert.equal(epV5.scenes[1].kind, 'animated_poster_stage');
+  assert.equal(epV5.scenes[2].kind, 'text_summary_board');
+  assert.equal(epV5.scenes[3].kind, 'animated_poster_stage');
+  assert.equal(epV5.scenes[4].kind, 'text_summary_board');
+  assert.equal(epV5.scenes[5].kind, 'animated_poster_stage');
+  assert.equal(epV5.scenes[6].kind, 'text_summary_board');
+  assert.equal(epV5.scenes[7].kind, 'text_summary_board');
+
+  // Verify all 3 poster scenes use v5_clean_slide with empty beats
+  for (const idx of [1, 3, 5]) {
+    const sc = epV5.scenes[idx];
+    assert.equal(sc.kind, 'animated_poster_stage');
+    assert.equal(sc.data.presentationStyle, 'v5_clean_slide');
+    assert.equal(sc.data.beats.length, 0);
+  }
+
+  // Verify every scene renders deterministically at enter, hold, and exit frames
+  const tl = compileEpisodeTimeline(epV5);
+  for (const shot of tl.shots) {
+    for (const f of [shot.startFrame + 4, Math.floor((shot.startFrame + shot.endFrame) / 2), shot.endFrame - 3]) {
+      const rec = createRecordingCanvasContext();
+      assert.doesNotThrow(() => {
+        renderEpisodeFrame(rec.ctx, f, epV5, EMPTY_ASSETS);
+      }, `V5 scene ${shot.id} threw on frame ${f}`);
+      assert.ok(rec.commands.length > 5, `V5 scene ${shot.id} frame ${f} should emit draw commands`);
+    }
+  }
+
+  // Verify Scene 01 emits real axis bounds and timestamp
+  const recBoard = createRecordingCanvasContext();
+  renderEpisodeFrame(recBoard.ctx, 350, epV5, EMPTY_ASSETS);
+  assert.ok(
+    recBoard.texts.some((t) => t.includes('截至 11月30日')),
+    'V5 Scene 01 should render exact Beijing HH:MM timestamp'
+  );
+});
+

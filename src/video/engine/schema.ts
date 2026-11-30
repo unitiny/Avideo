@@ -153,6 +153,18 @@ export interface MarketBoardTiming {
 export interface MarketBoardSceneData {
   theme?: 'dark' | 'light';
   centeredHeroTitle?: string;
+  /** Optional exact timestamp subtitle rendered cleanly beneath centeredHeroTitle (e.g. "截至 11月30日 08:55 北京时间") */
+  heroTimestamp?: string;
+  /** Render crisp real Y-axis min/max % bounds inside intraday charts for 1:1 exchange fidelity */
+  showAxisBounds?: boolean;
+  /** Hide cumulative moving-average line on compact intraday charts to prevent visual overlap */
+  hideAvgLine?: boolean;
+  /** Explicit horizontal safe-zone padding (px on 1080w canvas) for Douyin side breathing room */
+  safeMarginX?: number;
+  /** Commodity display strategy: baseline_plus_anomalies always shows gold & crude oil + any other anomalous assets */
+  commodityDisplayMode?: 'anomalies_only' | 'baseline_plus_anomalies';
+  /** Commodity IDs always displayed in baseline_plus_anomalies mode (defaults to ['gold', 'crude-oil']) */
+  baselineCommodityIds?: string[];
   minimalHeader?: boolean;
   /** Enables 4-side Douyin safe-zone margins (left/right/top/bottom breathing space) */
   safeInset?: boolean;
@@ -270,7 +282,11 @@ export type PosterPresentationStyle =
   | 'parallax_orbital_flight'
   | 'v4_slice_inflation'
   | 'v4_slice_compute'
-  | 'v4_slice_aerospace';
+  | 'v4_slice_aerospace'
+  | 'v4_dynamic_beats'
+  | 'v4_lens_dossier'
+  | 'v4_orbital_split'
+  | 'v5_clean_slide';
 
 export interface PosterHudCounter {
   label: string;
@@ -281,11 +297,32 @@ export interface PosterHudCounter {
   suffix?: string;
 }
 
+export interface PosterFocusPoint {
+  /** Normalized horizontal center on poster (0..1) */
+  x: number;
+  /** Normalized vertical center on poster (0..1) */
+  y: number;
+  /** Optional short telemetry tag shown on the optical loupe rim */
+  label?: string;
+  /** Optional placement for the focus tag pill */
+  labelPosition?: 'top' | 'bottom';
+  /** Optional magnification factor (defaults to 1.24) */
+  zoom?: number;
+  /** Optional circular loupe radius in 1080p canvas px (defaults to 220) */
+  radius?: number;
+  /** Optional horizontal half-extent for wide-field reading magnifier (defaults to radius) */
+  radiusX?: number;
+  /** Optional vertical half-extent for wide-field reading magnifier (defaults to radius) */
+  radiusY?: number;
+}
+
 export interface PosterSpotlightBeat {
   id: string;
   enterFrame: number;
   exitFrame: number;
   crop: { x: number; y: number; w: number; h: number };
+  /** Optional content-aware optical loupe focal waypoints (dwell -> glide -> dwell) */
+  focusPoints?: PosterFocusPoint[];
   badge: string;
   calloutTitle: string;
   calloutDetail?: string;
@@ -302,6 +339,8 @@ export interface AnimatedPosterStageData {
   theme?: 'dark' | 'light';
   presentationStyle?: PosterPresentationStyle;
   safeInset?: boolean;
+  /** Explicit horizontal safe-zone padding (px on 1080w canvas) for Douyin side breathing room */
+  safeMarginX?: number;
   headerTag?: string;
   kicker: string;
   headline: string;
@@ -474,14 +513,14 @@ export interface V3ActionCheatsheetData {
 export interface TextSummaryMacroRow {
   label: string;
   text: string;
-  tone?: 'gold' | 'cyan' | 'up' | 'down' | 'warn' | 'neutral';
+  tone?: 'gold' | 'cyan' | 'up' | 'down' | 'warn' | 'good' | 'neutral';
   /** Highlight any index move exceeding anomalyThresholdPct (e.g., bold + red/green) */
   highlightAnomalies?: boolean;
 }
 
 export interface TextSummaryBulletItem {
   text: string;
-  tone?: 'gold' | 'cyan' | 'up' | 'down' | 'warn' | 'neutral';
+  tone?: 'gold' | 'cyan' | 'up' | 'down' | 'warn' | 'good' | 'neutral';
 }
 
 export interface TextSummarySection {
@@ -499,12 +538,27 @@ export interface TextSummarySection {
   };
 }
 
+export interface TextSummaryNoteHeader {
+  tag: string;
+  title: string;
+  subtitle?: string;
+  accentColor?: string;
+}
+
 export interface TextSummaryBoardData {
   theme?: 'dark';
   safeInset?: boolean;
   headerTag?: string;
   title: string;
   subtitleCue?: string;
+  /** Optional V5 masthead header for split per-event analysis notes and macro-only finale */
+  noteHeader?: TextSummaryNoteHeader;
+  /** Minimalist monochrome+gold editorial styling (strictly pure black + white + yellow, larger font) */
+  minimalStyle?: 'white_gold';
+  /** Explicit horizontal safe-zone padding (px on 1080w canvas) for Douyin side breathing room */
+  safeMarginX?: number;
+  /** Smoothly slide the note out to the left on exit (used for mid-episode V5 event notes) */
+  slideOut?: boolean;
   anomalyThresholdPct?: number;
   sections: TextSummarySection[];
   footerNote?: string;

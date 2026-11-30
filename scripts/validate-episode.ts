@@ -566,13 +566,15 @@ function validateAnimatedPosterScene(
 
   const beats = Array.isArray(data?.beats) ? data.beats : [];
   if (beats.length === 0) {
-    pushIssue(errors, warnings, {
-      severity: 'warning',
-      code: 'POSTER_BEATS_EMPTY',
-      sceneId: scene.id,
-      field: 'data.beats',
-      message: '动态海报分镜尚未配置局部聚光节拍 beats，将仅展示整图出入画',
-    });
+    if (data?.presentationStyle !== 'v5_clean_slide') {
+      pushIssue(errors, warnings, {
+        severity: 'warning',
+        code: 'POSTER_BEATS_EMPTY',
+        sceneId: scene.id,
+        field: 'data.beats',
+        message: '动态海报分镜尚未配置局部聚光节拍 beats，将仅展示整图出入画',
+      });
+    }
     return;
   }
 
