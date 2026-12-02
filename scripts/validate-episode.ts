@@ -240,6 +240,11 @@ function validateChartItem(
     return;
   }
 
+  // Pre-open markets marked explicitly with pendingLabel (e.g. "待开盘") intentionally omit live curves
+  if (typeof item.pendingLabel === 'string' && item.pendingLabel.trim().length > 0) {
+    return;
+  }
+
   // 1. Daily candles length === 5 and OHLC validity
   const candles = Array.isArray(item.dailyCandles) ? item.dailyCandles : [];
   if (candles.length !== 5) {

@@ -49,6 +49,7 @@ import {
   MobileQrPreviewCard,
   type UnifiedVideoTabItem,
 } from './MobileQrPreviewModal';
+import { MediaPublishCopyCard } from './MediaPublishCopyCard';
 
 export type StudioProjectMode =
   | 'episode'
@@ -782,7 +783,13 @@ export const VideoPlayerWorkspace: React.FC<VideoPlayerWorkspaceProps> = ({
           </div>
         </section>
 
-        {/* Card 3: Inline Auto-Loading Mobile QR Preview Card + Export MP4 Button */}
+        {/* Card 3: Platform Publishing Copy (Title / Description / Tags) with 1-click copy */}
+        <MediaPublishCopyCard
+          activeEpisode={isEpisodeMode ? activeEpisode : null}
+          activeTab={resolvedActiveTab}
+        />
+
+        {/* Card 4: Inline Auto-Loading Mobile QR Preview Card + Export MP4 Button */}
         {resolvedActiveTab && (
           <MobileQrPreviewCard
             activeTab={resolvedActiveTab}

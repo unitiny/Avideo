@@ -4019,6 +4019,47 @@ function easeInCubic(t: number): number {
 }
 
 /**
+ * Cache pre-scaled high-quality bitmaps for v5_clean_slide posters so we resample ONCE
+ * with `imageSmoothingQuality = 'high'` instead of resampling 1080x1920 on all 150 frames.
+ */
+const v5PosterBitmapCache = new WeakMap<HTMLImageElement, Map<string, HTMLCanvasElement>>();
+
+function getPrescaledV5PosterCanvas(
+  img: HTMLImageElement,
+  sx: number,
+  sy: number,
+  sw: number,
+  sh: number,
+  dw: number,
+  dh: number
+): HTMLCanvasElement | null {
+  if (typeof document === 'undefined' || dw <= 0 || dh <= 0) return null;
+  let perImg = v5PosterBitmapCache.get(img);
+  if (!perImg) {
+    perImg = new Map<string, HTMLCanvasElement>();
+    v5PosterBitmapCache.set(img, perImg);
+  }
+  const key = `${Math.round(sx)}_${Math.round(sy)}_${Math.round(sw)}_${Math.round(sh)}_${dw}x${dh}`;
+  const existing = perImg.get(key);
+  if (existing) return existing;
+
+  const off = document.createElement('canvas');
+  off.width = dw;
+  off.height = dh;
+  const octx = off.getContext('2d', { alpha: false });
+  if (!octx) return null;
+  octx.imageSmoothingEnabled = true;
+  octx.imageSmoothingQuality = 'high';
+  octx.drawImage(img, sx, sy, sw, sh, 0, 0, dw, dh);
+  if (perImg.size >= 4) {
+    const oldest = perImg.keys().next().value;
+    if (oldest) perImg.delete(oldest);
+  }
+  perImg.set(key, off);
+  return off;
+}
+
+/**
  * STYLE V5: `v5_clean_slide` (V5 纯净整图滑入/静停/滑出)
  * - Displays the original poster 100% unmodified (zero zoom boxes, zero loupes, zero overlays/tickers)
  * - Smooth whole-image slide-in from right (0..16f) -> rock-steady hold -> smooth slide-out to left (dur-14..dur)
@@ -4054,57 +4095,97 @@ function renderV5CleanSlidePoster(
     alpha = clamp(1 - t * 0.82, 0.12, 1);
   }
 
-  // Fit original poster cleanly inside generous Douyin left/right safe margins (100% untouched aspect ratio, maximized inside safe area)
-  const padX = data.safeMarginX ?? 72;
-  const padTop = 34;
-  const padBottom = 40;
-  const availW = width - padX * 2;
-  const availH = height - padTop - padBottom;
-
-  let drawW = availW;
-  let drawH = availH;
-  if (nat) {
-    const imgAspect = nat.natW / Math.max(1, nat.natH);
-    const boxAspect = availW / Math.max(1, availH);
-    if (imgAspect > boxAspect) {
-      drawW = availW;
-      drawH = Math.round(availW / imgAspect);
+  if (data.fullBleed) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(translateX, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    if (img && nat) {
+      // Aspect-preserving full-bleed cover across 1080x1920
+      const targetAspect = width / Math.max(1, height);
+      const imgAspect = nat.natW / Math.max(1, nat.natH);
+      let sx = 0;
+      let sy = 0;
+      let sw = nat.natW;
+      let sh = nat.natH;
+      if (imgAspect > targetAspect) {
+        sw = nat.natH * targetAspect;
+        sx = (nat.natW - sw) / 2;
+      } else {
+        sh = nat.natW / targetAspect;
+        sy = (nat.natH - sh) / 2;
+      }
+      const cached = getPrescaledV5PosterCanvas(img, sx, sy, sw, sh, width, height);
+      if (cached) {
+        ctx.drawImage(cached, 0, 0);
+      } else {
+        ctx.drawImage(img, sx, sy, sw, sh, 0, 0, width, height);
+      }
     } else {
-      drawH = availH;
-      drawW = Math.round(availH * imgAspect);
+      drawStyledPlaceholder(ctx, 0, 0, width, height, true);
     }
-  }
-  const drawX = Math.round((width - drawW) / 2);
-  const drawY = Math.round(padTop + (availH - drawH) / 2);
-
-  ctx.save();
-  ctx.globalAlpha = alpha;
-  ctx.translate(translateX, 0);
-
-  // Subtle shadow & rounded 16px framing (never touches or obscures poster content)
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
-  ctx.shadowBlur = 30;
-  ctx.fillStyle = '#05070B';
-  roundRect(ctx, drawX, drawY, drawW, drawH, 16);
-  ctx.fill();
-  ctx.shadowBlur = 0;
-
-  ctx.save();
-  roundRect(ctx, drawX, drawY, drawW, drawH, 16);
-  ctx.clip();
-  if (img && nat) {
-    ctx.drawImage(img, 0, 0, nat.natW, nat.natH, drawX, drawY, drawW, drawH);
+    ctx.restore();
   } else {
-    drawStyledPlaceholder(ctx, drawX, drawY, drawW, drawH, true);
+    // Fit original poster cleanly inside generous Douyin left/right safe margins (100% untouched aspect ratio, maximized inside safe area)
+    const padX = data.safeMarginX ?? 72;
+    const padTop = 34;
+    const padBottom = 40;
+    const availW = width - padX * 2;
+    const availH = height - padTop - padBottom;
+
+    let drawW = availW;
+    let drawH = availH;
+    if (nat) {
+      const imgAspect = nat.natW / Math.max(1, nat.natH);
+      const boxAspect = availW / Math.max(1, availH);
+      if (imgAspect > boxAspect) {
+        drawW = availW;
+        drawH = Math.round(availW / imgAspect);
+      } else {
+        drawH = availH;
+        drawW = Math.round(availH * imgAspect);
+      }
+    }
+    const drawX = Math.round((width - drawW) / 2);
+    const drawY = Math.round(padTop + (availH - drawH) / 2);
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(translateX, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+
+    // Subtle shadow & rounded 16px framing (never touches or obscures poster content)
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
+    ctx.shadowBlur = 30;
+    ctx.fillStyle = '#05070B';
+    roundRect(ctx, drawX, drawY, drawW, drawH, 16);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    ctx.save();
+    roundRect(ctx, drawX, drawY, drawW, drawH, 16);
+    ctx.clip();
+    if (img && nat) {
+      const cached = getPrescaledV5PosterCanvas(img, 0, 0, nat.natW, nat.natH, drawW, drawH);
+      if (cached) {
+        ctx.drawImage(cached, drawX, drawY);
+      } else {
+        ctx.drawImage(img, 0, 0, nat.natW, nat.natH, drawX, drawY, drawW, drawH);
+      }
+    } else {
+      drawStyledPlaceholder(ctx, drawX, drawY, drawW, drawH, true);
+    }
+    ctx.restore();
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.lineWidth = 1.5;
+    roundRect(ctx, drawX, drawY, drawW, drawH, 16);
+    ctx.stroke();
+
+    ctx.restore();
   }
-  ctx.restore();
-
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
-  ctx.lineWidth = 1.5;
-  roundRect(ctx, drawX, drawY, drawW, drawH, 16);
-  ctx.stroke();
-
-  ctx.restore();
 
   // Consistent razor-thin top gold progress bar (outside poster content)
   const progress = clamp(frame / Math.max(1, totalFrames - 1), 0, 1);

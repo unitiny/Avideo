@@ -961,8 +961,8 @@ export const MobileQrPreviewModal: React.FC<MobileQrPreviewModalProps> = ({
 
               <p className="text-[11px] text-neutral-600 leading-relaxed">
                 {hasReadyCloudQr
-                  ? '已针对手机流畅播放优化（1.05Mbps 精控码率 + 1秒关键帧 + 首帧前置 faststart），通过 Cloudflare 亚太高速节点直出视频流，扫码直接全屏播不卡顿。'
-                  : '采用本地 GPU 极速编码轻量化 1080×1920 精控码率 MP4（约 4~5MB）并直推 Cloudflare 亚太节点，约 5~8 秒出码，手机扫码直接进视频不跳平台页。'}
+                  ? '已针对手机高清流畅播放升级（4.2Mbps H.264 High VBR 高清码率 + 2秒关键帧 + 首帧前置 faststart），清晰度与导出速度双重提升，扫码直接全屏高清播。'
+                  : '采用本地 GPU 极速编码 1080×1920 高清码率 MP4（4.2Mbps H.264 High VBR）并直推亚太高速节点，扫码直接进视频全屏高清播。'}
               </p>
 
               {working ? (

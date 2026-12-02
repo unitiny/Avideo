@@ -765,17 +765,723 @@ function drawAnimatedBrushHeroTitle(
 }
 
 /**
+ * V5.1 Centered Compact Percentage-Only Market Board:
+ * - Zero intraday charts, zero concrete index points / dollar prices, zero verbose explanation strips.
+ * - Contracts cleanly toward the vertical & horizontal center of the 1080x1920 frame with generous
+ *   4-side Douyin-safe breathing margins (left/right ~92px, top ~340px, bottom ~400px).
+ * - Shows ONLY asset names + large crisp tabular % changes across 4 rhythmic groups:
+ *   1) 美股隔夜  2) 亚太早盘  3) 大宗商品 (金油常驻 + 仅当≥阈值时增显异动品种)  4) 富时中国 A50
+ */
+function renderCenteredCompactPctBoard(
+  rc: SceneRenderContext,
+  data: MarketBoardSceneData
+): void {
+  const { ctx, frame, localFrame: localF, timeline, episode } = rc;
+  const { width, height, totalFrames } = timeline;
+  const timing = resolveMarketBoardTiming(data.timing);
+
+  // Pure obsidian canvas + ultra-subtle architectural grid
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(0, 0, width, height);
+
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.022)';
+  ctx.lineWidth = 1;
+  for (let gx = 0; gx <= width; gx += 60) {
+    ctx.beginPath();
+    ctx.moveTo(gx, 0);
+    ctx.lineTo(gx, height);
+    ctx.stroke();
+  }
+  for (let gy = 0; gy <= height; gy += 60) {
+    ctx.beginPath();
+    ctx.moveTo(0, gy);
+    ctx.lineTo(width, gy);
+    ctx.stroke();
+  }
+
+  // Top hairline video progress bar
+  const progress = clamp(frame / Math.max(1, totalFrames - 1), 0, 1);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+  ctx.fillRect(0, 8, width, 4);
+  ctx.fillStyle = '#FACC15';
+  ctx.fillRect(0, 8, Math.max(12, width * progress), 4);
+
+  const activeStage =
+    localF >= timing.a50Start
+      ? 3
+      : localF >= timing.commodityStart
+        ? 2
+        : localF >= timing.asiaStart
+          ? 1
+          : 0;
+
+  // Generous 4-side safe margins: content contracted cleanly toward the center
+  const padX = Math.max(84, data.safeMarginX ?? 92);
+  const fullW = width - padX * 2;
+  const colGap = 20;
+  const colW = Math.floor((fullW - colGap) / 2);
+  const xLeft = padX;
+  const xRight = padX + colW + colGap;
+
+  // Split commodities: always keep baseline (gold + crude oil), conditionally add extra anomalies >= threshold
+  const thresholdPct = data.anomalyThresholdPct ?? 2.5;
+  const baselineIds = new Set(data.baselineCommodityIds ?? ['gold', 'crude-oil']);
+  const baselineCommodities = data.commodityWatchlist
+    .filter((item) => baselineIds.has(item.id))
+    .slice(0, 2);
+  const extraAnomalies = data.commodityWatchlist
+    .filter((item) => !baselineIds.has(item.id) && Math.abs(item.changePct) >= thresholdPct)
+    .sort((a, b) => Math.abs(b.changePct) - Math.abs(a.changePct))
+    .slice(0, 2);
+
+  // Measure vertical geometry dynamically so the whole block stays optically centered
+  const mastheadH = data.heroTimestamp ? 168 : 124;
+  const labelH = 38;
+  const idxCardH = 166;
+  const comCardH = 152;
+  const anomalyRowH = extraAnomalies.length > 0 ? 114 : 0;
+  const anomalyGap = extraAnomalies.length > 0 ? 14 : 0;
+  const a50CardH = 162;
+  const groupGap = 32;
+
+  const totalBlockH =
+    mastheadH +
+    40 +
+    (labelH + idxCardH) +
+    groupGap +
+    (labelH + idxCardH) +
+    groupGap +
+    (labelH + comCardH + anomalyGap + anomalyRowH) +
+    groupGap +
+    (labelH + a50CardH);
+
+  // Slight optical lift (-34px) clears Douyin bottom caption/avatar chrome cleanly
+  const startY = Math.max(190, Math.round((height - totalBlockH) / 2) - 34);
+
+  const usY = startY + mastheadH + 40;
+  const asiaY = usY + labelH + idxCardH + groupGap;
+  const comY = asiaY + labelH + idxCardH + groupGap;
+  const a50Y = comY + labelH + comCardH + anomalyGap + anomalyRowH + groupGap;
+
+  // Soft radial spotlight following the active market group
+  const spotYs = [
+    usY + labelH + idxCardH / 2,
+    asiaY + labelH + idxCardH / 2,
+    comY + labelH + comCardH / 2,
+    a50Y + labelH + a50CardH / 2,
+  ];
+  const spotColors = [
+    'rgba(250, 204, 21, 0.08)',
+    'rgba(250, 204, 21, 0.08)',
+    'rgba(250, 204, 21, 0.08)',
+    'rgba(250, 204, 21, 0.12)',
+  ];
+  const aura = ctx.createRadialGradient(
+    width / 2,
+    spotYs[activeStage],
+    40,
+    width / 2,
+    spotYs[activeStage],
+    520
+  );
+  aura.addColorStop(0, spotColors[activeStage]);
+  aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = aura;
+  ctx.fillRect(0, 0, width, height);
+
+  // 1) Centered Masthead: Animated brush title + clean minimal timestamp line
+  const heroTitle = data.centeredHeroTitle ?? episode.title;
+  drawAnimatedBrushHeroTitle(
+    ctx,
+    width,
+    heroTitle,
+    localF,
+    false,
+    startY + 56,
+    72,
+    Math.min(780, fullW - 12)
+  );
+
+  if (data.heroTimestamp) {
+    const tsAlpha = easeOutCubic(clamp((localF - 4) / 10, 0, 1));
+    ctx.save();
+    ctx.globalAlpha = tsAlpha;
+    const tsY = startY + 138;
+    ctx.font = `700 24px ${MONO}, ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const tsText = data.heroTimestamp;
+    const textW = ctx.measureText(tsText).width;
+    const tickW = 36;
+    const tickGap = 18;
+    ctx.fillStyle = 'rgba(250, 204, 21, 0.52)';
+    ctx.fillRect(width / 2 - textW / 2 - tickGap - tickW, tsY - 1, tickW, 2);
+    ctx.fillRect(width / 2 + textW / 2 + tickGap, tsY - 1, tickW, 2);
+
+    ctx.fillStyle = '#FEF08A';
+    ctx.fillText(tsText, width / 2, tsY);
+    ctx.restore();
+  }
+
+  // Helper: minimal section label with hairline horizontal rule
+  const drawGroupHeader = (
+    gy: number,
+    title: string,
+    enterFrame: number,
+    isActive: boolean,
+    rightHint?: string
+  ) => {
+    if (localF < enterFrame) return;
+    const p = easeOutCubic(clamp((localF - enterFrame) / 12, 0, 1));
+    ctx.save();
+    ctx.globalAlpha = p;
+    ctx.translate(0, lerp(12, 0, p));
+
+    // Tiny gold marker dot + crisp title
+    ctx.fillStyle = isActive ? '#FACC15' : 'rgba(250, 204, 21, 0.65)';
+    roundRect(ctx, xLeft, gy + 11, 8, 16, 4);
+    ctx.fill();
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.font = `800 26px ${FONT}`;
+    ctx.fillStyle = isActive ? '#FEF08A' : '#CBD5E1';
+    ctx.fillText(title, xLeft + 18, gy + 19);
+
+    const titleW = ctx.measureText(title).width;
+    const ruleStart = xLeft + 18 + titleW + 18;
+
+    let ruleEnd = xLeft + fullW;
+    if (rightHint) {
+      ctx.font = `600 20px ${FONT}`;
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#94A3B8';
+      ctx.fillText(rightHint, xLeft + fullW, gy + 19);
+      ruleEnd = xLeft + fullW - ctx.measureText(rightHint).width - 16;
+    }
+
+    if (ruleEnd > ruleStart + 16) {
+      ctx.fillStyle = isActive ? 'rgba(250, 204, 21, 0.34)' : 'rgba(255, 255, 255, 0.12)';
+      ctx.fillRect(ruleStart, gy + 18, ruleEnd - ruleStart, 1.5);
+    }
+    ctx.restore();
+  };
+
+  // Helper: sleek percentage-only stat card (NO chart, NO price, crisp large tabular %)
+  const drawPctTile = (opts: {
+    tx: number;
+    ty: number;
+    tw: number;
+    th: number;
+    name: string;
+    changePct: number;
+    pendingLabel?: string;
+    enterFrame: number;
+    slideFrom: 'left' | 'right' | 'up';
+    activeGlow: boolean;
+    anomalyBadge?: boolean;
+    horizontalCompact?: boolean;
+  }) => {
+    const {
+      tx,
+      ty,
+      tw,
+      th,
+      name,
+      changePct,
+      pendingLabel,
+      enterFrame,
+      slideFrom,
+      activeGlow,
+      anomalyBadge = false,
+      horizontalCompact = false,
+    } = opts;
+    if (localF < enterFrame) return;
+
+    const p = getCardEnterProgress(localF, enterFrame, 15);
+    const e = easeOutCubic(p);
+
+    ctx.save();
+    ctx.globalAlpha = clamp(p * 1.5, 0, 1);
+    const dx = slideFrom === 'left' ? lerp(-24, 0, e) : slideFrom === 'right' ? lerp(24, 0, e) : 0;
+    const dy = slideFrom === 'up' ? lerp(22, 0, e) : 0;
+    ctx.translate(dx, dy);
+
+    const isPending = Boolean(pendingLabel && pendingLabel.trim().length > 0);
+    const isUp = changePct >= 0;
+    const isBigMove = !isPending && Math.abs(changePct) >= thresholdPct;
+    const accentRgb = isPending
+      ? '148, 163, 184'
+      : isUp
+        ? '239, 68, 68'
+        : '16, 185, 129';
+    const pctColor = isPending ? '#94A3B8' : isUp ? '#F87171' : '#34D399';
+
+    if (activeGlow || anomalyBadge) {
+      ctx.shadowColor = anomalyBadge
+        ? 'rgba(250, 204, 21, 0.24)'
+        : isBigMove
+          ? `rgba(${accentRgb}, 0.22)`
+          : 'rgba(255, 255, 255, 0.08)';
+      ctx.shadowBlur = 22;
+    }
+
+    const bg = ctx.createLinearGradient(tx, ty, tx, ty + th);
+    bg.addColorStop(0, activeGlow ? '#111622' : '#0B0F19');
+    bg.addColorStop(1, '#06080F');
+    ctx.fillStyle = bg;
+    roundRect(ctx, tx, ty, tw, th, 16);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // Subtle directional tint wash on bottom-right
+    if (!isPending) {
+      const wash = ctx.createLinearGradient(tx, ty, tx + tw, ty + th);
+      wash.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      wash.addColorStop(1, `rgba(${accentRgb}, ${isBigMove ? 0.16 : 0.08})`);
+      ctx.fillStyle = wash;
+      roundRect(ctx, tx, ty, tw, th, 16);
+      ctx.fill();
+    }
+
+    ctx.strokeStyle = anomalyBadge
+      ? 'rgba(250, 204, 21, 0.68)'
+      : activeGlow
+        ? `rgba(${accentRgb}, 0.48)`
+        : 'rgba(255, 255, 255, 0.13)';
+    ctx.lineWidth = anomalyBadge || activeGlow ? 1.8 : 1.2;
+    ctx.stroke();
+
+    // Left vertical indicator bar
+    ctx.fillStyle = anomalyBadge
+      ? '#FACC15'
+      : isPending
+        ? '#475569'
+        : isUp
+          ? '#EF4444'
+          : '#10B981';
+    roundRect(ctx, tx + 3, ty + 20, 5, th - 40, 2.5);
+    ctx.fill();
+
+    // Top subtle specular edge
+    const rim = ctx.createLinearGradient(tx + 20, ty, tx + tw - 20, ty);
+    rim.addColorStop(0, 'rgba(255,255,255,0)');
+    rim.addColorStop(0.5, anomalyBadge ? 'rgba(250, 204, 21, 0.45)' : 'rgba(255,255,255,0.18)');
+    rim.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = rim;
+    ctx.fillRect(tx + 20, ty + 1, tw - 40, 1.5);
+
+    const sign = isUp ? '+' : '';
+    const pctText = isPending ? pendingLabel! : `${sign}${changePct.toFixed(2)}%`;
+
+    if (horizontalCompact) {
+      // Single-row wide layout (for full-width single extra anomaly)
+      let cursorX = tx + 26;
+      if (anomalyBadge) {
+        const bw = 66;
+        const bh = 32;
+        const by = ty + (th - bh) / 2;
+        ctx.fillStyle = '#FACC15';
+        roundRect(ctx, cursorX, by, bw, bh, 7);
+        ctx.fill();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = `900 20px ${FONT}`;
+        ctx.fillStyle = '#090D16';
+        ctx.fillText('异动', cursorX + bw / 2, by + bh / 2 + 1);
+        cursorX += bw + 16;
+      }
+
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.font = `800 34px ${FONT}`;
+      ctx.fillStyle = '#F8FAFC';
+      ctx.fillText(name, cursorX, ty + th / 2 + 1, tw * 0.46);
+
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      ctx.font = `900 54px ${MONO}`;
+      ctx.fillStyle = pctColor;
+      ctx.fillText(pctText, tx + tw - 102, ty + th / 2 + 2);
+
+      if (!isPending) {
+        drawAnimatedTrendArrow(
+          ctx,
+          tx + tw - 54,
+          ty + th / 2,
+          isUp,
+          localF,
+          enterFrame * 0.03 + 0.17,
+          62
+        );
+      }
+    } else {
+      // Two-tier stacked card: clean Asset Name + big % on left, animated directional arrow on right
+      let titleX = tx + 26;
+      const titleY = ty + 40;
+      if (anomalyBadge) {
+        const bw = 58;
+        const bh = 28;
+        ctx.fillStyle = '#FACC15';
+        roundRect(ctx, titleX, titleY - bh / 2, bw, bh, 6);
+        ctx.fill();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = `900 18px ${FONT}`;
+        ctx.fillStyle = '#090D16';
+        ctx.fillText('异动', titleX + bw / 2, titleY + 1);
+        titleX += bw + 10;
+      }
+
+      const rightArrowReserve = isPending ? 24 : 112;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.font = `800 30px ${FONT}`;
+      ctx.fillStyle = '#E2E8F0';
+      ctx.fillText(name, titleX, titleY, tw - (titleX - tx) - rightArrowReserve);
+
+      // Oversized crisp tabular percentage
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.font = isPending ? `800 44px ${FONT}` : `900 58px ${MONO}`;
+      ctx.fillStyle = pctColor;
+      ctx.fillText(pctText, tx + 26, ty + th * 0.68, tw - 26 - rightArrowReserve);
+
+      // Dynamic animated red-up / green-down arrow on right side of card
+      if (!isPending) {
+        drawAnimatedTrendArrow(
+          ctx,
+          tx + tw - 58,
+          ty + th * 0.52,
+          isUp,
+          localF,
+          (tx * 0.0017 + ty * 0.0011) % 1,
+          74
+        );
+      }
+    }
+
+    ctx.restore();
+  };
+
+  // Dynamic kinetic trend arrow: red upward arrow (↑) for gains, green downward arrow (↓) for declines
+  const drawAnimatedTrendArrow = (
+    c: CanvasRenderingContext2D,
+    cx: number,
+    cy: number,
+    isUp: boolean,
+    f: number,
+    phaseSeed: number,
+    boxSize: number
+  ) => {
+    const dir = isUp ? -1 : 1; // -1 = up, +1 = down
+    const half = boxSize / 2;
+    const rgb = isUp ? '239, 68, 68' : '16, 185, 129';
+    const brightColor = isUp ? '#FF5A5F' : '#34D399';
+    const coreColor = isUp ? '#FCA5A5' : '#A7F3D0';
+    const pulse = 0.5 + 0.5 * Math.sin(f * 0.22 + phaseSeed * Math.PI * 2);
+
+    c.save();
+
+    // Sleek rounded directional housing with rhythmic border pulse
+    const boxBg = c.createLinearGradient(cx, cy - half, cx, cy + half);
+    if (isUp) {
+      boxBg.addColorStop(0, `rgba(${rgb}, ${0.22 + pulse * 0.1})`);
+      boxBg.addColorStop(1, `rgba(${rgb}, 0.06)`);
+    } else {
+      boxBg.addColorStop(0, `rgba(${rgb}, 0.06)`);
+      boxBg.addColorStop(1, `rgba(${rgb}, ${0.22 + pulse * 0.1})`);
+    }
+    c.fillStyle = boxBg;
+    roundRect(c, cx - half, cy - half, boxSize, boxSize, Math.round(boxSize * 0.24));
+    c.fill();
+
+    c.strokeStyle = `rgba(${rgb}, ${0.34 + pulse * 0.26})`;
+    c.lineWidth = 1.6;
+    c.stroke();
+
+    // Clip interior for smooth continuous velocity chevrons + hero arrow glide
+    c.save();
+    roundRect(c, cx - half + 2, cy - half + 2, boxSize - 4, boxSize - 4, Math.round(boxSize * 0.22));
+    c.clip();
+
+    // 1) Two continuous scrolling translucent velocity chevrons moving in trend direction
+    for (let k = 0; k < 2; k++) {
+      const flow = (f * 0.042 + phaseSeed + k * 0.5) % 1;
+      const travelY = lerp(-dir * (half + 12), dir * (half + 12), flow);
+      const chevronAlpha = Math.sin(flow * Math.PI) * 0.42;
+      const cw = boxSize * 0.25;
+      const ch = boxSize * 0.13;
+
+      c.strokeStyle = `rgba(${rgb}, ${chevronAlpha})`;
+      c.lineWidth = 3.2;
+      c.lineCap = 'round';
+      c.lineJoin = 'round';
+      c.beginPath();
+      c.moveTo(cx - cw, cy + travelY - dir * ch);
+      c.lineTo(cx, cy + travelY + dir * ch);
+      c.lineTo(cx + cw, cy + travelY - dir * ch);
+      c.stroke();
+    }
+
+    // 2) Hero crisp vector arrow surging smoothly in trend direction
+    const surgeWave = Math.sin(f * 0.22 + phaseSeed * Math.PI * 2);
+    const arrowOffsetY = dir * surgeWave * (boxSize * 0.1);
+    const ay = cy + arrowOffsetY;
+    const stemHalf = boxSize * 0.22;
+    const headW = boxSize * 0.24;
+    const headH = boxSize * 0.2;
+
+    c.shadowColor = `rgba(${rgb}, ${0.55 + pulse * 0.35})`;
+    c.shadowBlur = 14;
+
+    // Arrow shaft with smooth gradient fade toward tail
+    const shaftGrad = c.createLinearGradient(
+      cx,
+      ay - dir * stemHalf,
+      cx,
+      ay + dir * stemHalf
+    );
+    shaftGrad.addColorStop(0, `rgba(${rgb}, 0.28)`);
+    shaftGrad.addColorStop(0.55, brightColor);
+    shaftGrad.addColorStop(1, coreColor);
+
+    c.strokeStyle = shaftGrad;
+    c.lineWidth = Math.max(4.5, boxSize * 0.082);
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(cx, ay - dir * stemHalf);
+    c.lineTo(cx, ay + dir * (stemHalf - 3));
+    c.stroke();
+
+    // Crisp V-arrowhead pointing strictly UP (red) or DOWN (green)
+    c.strokeStyle = brightColor;
+    c.lineWidth = Math.max(5.2, boxSize * 0.09);
+    c.lineJoin = 'round';
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(cx - headW, ay + dir * (stemHalf - headH));
+    c.lineTo(cx, ay + dir * (stemHalf + 2));
+    c.lineTo(cx + headW, ay + dir * (stemHalf - headH));
+    c.stroke();
+
+    // Bright specular apex highlight on arrowhead tip
+    c.shadowBlur = 0;
+    c.strokeStyle = coreColor;
+    c.lineWidth = 2;
+    c.beginPath();
+    c.moveTo(cx - headW * 0.55, ay + dir * (stemHalf - headH * 0.55));
+    c.lineTo(cx, ay + dir * (stemHalf + 1));
+    c.lineTo(cx + headW * 0.55, ay + dir * (stemHalf - headH * 0.55));
+    c.stroke();
+
+    c.restore();
+    c.restore();
+  };
+
+  // GROUP 1: 美股隔夜
+  drawGroupHeader(usY, '美股隔夜', timing.usStart, activeStage === 0);
+  drawPctTile({
+    tx: xLeft,
+    ty: usY + labelH,
+    tw: colW,
+    th: idxCardH,
+    name: data.usIndices[0].name,
+    changePct: data.usIndices[0].changePct,
+    pendingLabel: data.usIndices[0].pendingLabel,
+    enterFrame: timing.usStart,
+    slideFrom: 'left',
+    activeGlow: activeStage === 0,
+  });
+  drawPctTile({
+    tx: xRight,
+    ty: usY + labelH,
+    tw: colW,
+    th: idxCardH,
+    name: data.usIndices[1].name,
+    changePct: data.usIndices[1].changePct,
+    pendingLabel: data.usIndices[1].pendingLabel,
+    enterFrame: timing.usStart + 4,
+    slideFrom: 'right',
+    activeGlow: activeStage === 0,
+  });
+
+  // GROUP 2: 亚太早盘
+  drawGroupHeader(asiaY, '亚太早盘', timing.asiaStart, activeStage === 1);
+  drawPctTile({
+    tx: xLeft,
+    ty: asiaY + labelH,
+    tw: colW,
+    th: idxCardH,
+    name: data.asiaIndices[0].name,
+    changePct: data.asiaIndices[0].changePct,
+    pendingLabel: data.asiaIndices[0].pendingLabel,
+    enterFrame: timing.asiaStart,
+    slideFrom: 'left',
+    activeGlow: activeStage === 1,
+  });
+  drawPctTile({
+    tx: xRight,
+    ty: asiaY + labelH,
+    tw: colW,
+    th: idxCardH,
+    name: data.asiaIndices[1].name,
+    changePct: data.asiaIndices[1].changePct,
+    pendingLabel: data.asiaIndices[1].pendingLabel,
+    enterFrame: timing.asiaStart + 4,
+    slideFrom: 'right',
+    activeGlow: activeStage === 1,
+  });
+
+  // GROUP 3: 大宗商品 (金油常驻 + 仅当其他品种异动≥阈值时显示，无任何废话提示)
+  drawGroupHeader(
+    comY,
+    '大宗商品',
+    timing.commodityStart,
+    activeStage === 2,
+    extraAnomalies.length > 0 ? '含异动品种' : undefined
+  );
+  baselineCommodities.forEach((item, idx) => {
+    const isAlsoAnomaly = Math.abs(item.changePct) >= thresholdPct;
+    drawPctTile({
+      tx: idx === 0 ? xLeft : xRight,
+      ty: comY + labelH,
+      tw: colW,
+      th: comCardH,
+      name: item.name,
+      changePct: item.changePct,
+      enterFrame: timing.commodityStart + idx * 4,
+      slideFrom: idx === 0 ? 'left' : 'right',
+      activeGlow: activeStage === 2,
+      anomalyBadge: isAlsoAnomaly,
+    });
+  });
+
+  if (extraAnomalies.length === 1) {
+    drawPctTile({
+      tx: xLeft,
+      ty: comY + labelH + comCardH + anomalyGap,
+      tw: fullW,
+      th: anomalyRowH,
+      name: extraAnomalies[0].name,
+      changePct: extraAnomalies[0].changePct,
+      enterFrame: timing.commodityStart + 8,
+      slideFrom: 'up',
+      activeGlow: activeStage === 2,
+      anomalyBadge: true,
+      horizontalCompact: true,
+    });
+  } else if (extraAnomalies.length >= 2) {
+    extraAnomalies.forEach((item, idx) => {
+      drawPctTile({
+        tx: idx === 0 ? xLeft : xRight,
+        ty: comY + labelH + comCardH + anomalyGap,
+        tw: colW,
+        th: anomalyRowH,
+        name: item.name,
+        changePct: item.changePct,
+        enterFrame: timing.commodityStart + 8 + idx * 4,
+        slideFrom: idx === 0 ? 'left' : 'right',
+        activeGlow: activeStage === 2,
+        anomalyBadge: true,
+      });
+    });
+  }
+
+  // GROUP 4: 富时中国 A50 (Full-Width Clean Hero Stat Card, NO chart, NO price)
+  drawGroupHeader(a50Y, 'A股风向标', timing.a50Start, activeStage === 3);
+  if (localF >= timing.a50Start) {
+    const p = getCardEnterProgress(localF, timing.a50Start, 16);
+    const e = easeOutCubic(p);
+    const tx = xLeft;
+    const ty = a50Y + labelH;
+    const tw = fullW;
+    const th = a50CardH;
+    const a50Pct = data.a50Hero.changePct;
+    const isUp = a50Pct >= 0;
+    const pctColor = a50Pct === 0 ? '#FACC15' : isUp ? '#F87171' : '#34D399';
+    const sign = isUp ? '+' : '';
+
+    ctx.save();
+    ctx.globalAlpha = clamp(p * 1.5, 0, 1);
+    ctx.translate(0, lerp(28, 0, e));
+
+    if (activeStage === 3) {
+      ctx.shadowColor = 'rgba(250, 204, 21, 0.24)';
+      ctx.shadowBlur = 26;
+    }
+    const heroBg = ctx.createLinearGradient(tx, ty, tx + tw, ty + th);
+    heroBg.addColorStop(0, '#131620');
+    heroBg.addColorStop(1, '#080A10');
+    ctx.fillStyle = heroBg;
+    roundRect(ctx, tx, ty, tw, th, 18);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    ctx.strokeStyle = activeStage === 3 ? '#FACC15' : 'rgba(250, 204, 21, 0.42)';
+    ctx.lineWidth = activeStage === 3 ? 2.2 : 1.5;
+    ctx.stroke();
+
+    // Gold top rim sheen
+    const topRim = ctx.createLinearGradient(tx + 24, ty, tx + tw - 24, ty);
+    topRim.addColorStop(0, 'rgba(250, 204, 21, 0)');
+    topRim.addColorStop(0.5, 'rgba(250, 204, 21, 0.65)');
+    topRim.addColorStop(1, 'rgba(250, 204, 21, 0)');
+    ctx.fillStyle = topRim;
+    ctx.fillRect(tx + 24, ty + 1, tw - 48, 2);
+
+    // Left gold bar
+    ctx.fillStyle = '#FACC15';
+    roundRect(ctx, tx + 3, ty + 22, 6, th - 44, 3);
+    ctx.fill();
+
+    // Left label block
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.font = `900 38px ${FONT}`;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillText(data.a50Hero.name, tx + 32, ty + th * 0.39);
+
+    ctx.font = `600 22px ${MONO}, ${FONT}`;
+    ctx.fillStyle = '#94A3B8';
+    ctx.fillText('SGX 富时A50期指 · 实时涨跌幅', tx + 32, ty + th * 0.71);
+
+    // Right oversized tabular percentage + dynamic animated trend arrow
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.font = `900 68px ${MONO}`;
+    ctx.fillStyle = pctColor;
+    ctx.fillText(`${sign}${a50Pct.toFixed(2)}%`, tx + tw - 120, ty + th * 0.52);
+
+    drawAnimatedTrendArrow(
+      ctx,
+      tx + tw - 62,
+      ty + th * 0.5,
+      isUp,
+      localF,
+      0.42,
+      80
+    );
+
+    ctx.restore();
+  }
+}
+
+/**
  * Scene: market_chrono_board
  * Ordered Progressive Global Market Board:
- * - Row 1: US [2 cards] + highlighted 36px headline + 27px typewriter reason + reading pause
- * - Row 2: Asia [2 cards] + 26px typewriter reason
- * - Row 3: Anomalous Commodities Only (2-col, 1-col full-width, or 0-anomaly calm card) + reason
- * - Row 4: Full-Width Oversized A50 Hero + typewriter intraday shape note
+ * - Supports V5.1 `centered_compact_pct` (zero charts, zero concrete prices, zero verbose text)
+ * - Preserves classic & V5 intraday chart modes 100% intact for all historical episodes.
  */
 export function renderMarketChronoBoardScene(
   rc: SceneRenderContext,
   data: MarketBoardSceneData
 ): void {
+  if (data.boardLayout === 'centered_compact_pct' || data.hideIntradayCharts) {
+    renderCenteredCompactPctBoard(rc, data);
+    return;
+  }
+
   const { ctx, frame, localFrame: localF, timeline, episode } = rc;
   const { width, height, totalFrames } = timeline;
   const timing = resolveMarketBoardTiming(data.timing);

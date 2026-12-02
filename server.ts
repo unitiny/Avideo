@@ -569,7 +569,7 @@ async function startServer() {
   // Ultra-fast single-request binary MP4 upload from GPU WebCodecs -> 5ms save (+ optional audio copy-mux) + Cloudflare Direct-MP4 publish
   app.post(
     '/api/mobile-preview/:key/upload-mp4',
-    express.raw({ type: ['application/octet-stream', 'video/mp4'], limit: '80mb' }),
+    express.raw({ type: ['application/octet-stream', 'video/mp4'], limit: '120mb' }),
     async (req, res) => {
       const key = String(req.params.key || '').trim();
       if (!isValidEpisodeId(key)) {
@@ -642,7 +642,7 @@ async function startServer() {
               '-c:a',
               'aac',
               '-b:a',
-              '96k',
+              '128k',
               '-movflags',
               '+faststart',
               '-shortest',
@@ -1261,15 +1261,17 @@ async function startServer() {
         '-c:v',
         'libx264',
         '-profile:v',
-        'main',
+        'high',
         '-level',
-        '4.1',
+        '4.2',
         '-pix_fmt',
         'yuv420p',
         '-crf',
-        isMobileBake ? '21' : '18',
+        isMobileBake ? '19' : '16',
         '-preset',
-        isMobileBake ? 'ultrafast' : 'veryfast',
+        isMobileBake ? 'superfast' : 'veryfast',
+        '-x264-params',
+        'aq-mode=2',
         '-c:a',
         'aac',
         '-b:a',
@@ -1318,6 +1320,86 @@ async function startServer() {
           : '1117_close_fund_flow_replica.mp4';
     res.download(sess.mp4Path, downloadName);
   });
+
+  // Zero-reencode instant AAC audio muxer (~0.3s) for WebCodecs GPU H.264 MP4s on browsers without native AAC AudioEncoder
+  app.post(
+    '/api/export/mux-audio',
+    express.raw({ type: ['application/octet-stream', 'video/mp4'], limit: '120mb' }),
+    async (req, res) => {
+      const bodyBuf = Buffer.isBuffer(req.body) ? req.body : null;
+      if (!bodyBuf || bodyBuf.length < 1024) {
+        res.status(400).json({ error: 'Uploaded MP4 payload is empty or invalid' });
+        return;
+      }
+
+      const ffmpegBin = resolveFfmpegBinary();
+      if (!ffmpegBin) {
+        res.status(503).json({ error: 'FFmpeg binary not available for audio mux' });
+        return;
+      }
+
+      const episodeId = typeof req.query.episodeId === 'string' ? req.query.episodeId.trim() : '';
+      const track = typeof req.query.track === 'string' ? req.query.track.trim() : '1120_v2';
+      const includeVoice = req.query.includeVoice !== '0';
+
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'quantreel-mux-'));
+      try {
+        const rawMp4 = path.join(tmpDir, 'video.mp4');
+        const wavPath = path.join(tmpDir, 'audio.wav');
+        const outMp4 = path.join(tmpDir, 'out.mp4');
+        fs.writeFileSync(rawMp4, bodyBuf);
+
+        let pcm;
+        if (episodeId && isValidEpisodeId(episodeId)) {
+          const ep = loadEpisodeManifest(episodeId);
+          if (ep) {
+            pcm = buildEpisodeAudioPcmWithOptionalVoice(episodeId, ep, includeVoice, 44100);
+          }
+        }
+        if (!pcm) {
+          pcm =
+            track === '1120_v2'
+              ? synthesizeIntelV2TrackPcm(44100)
+              : track === '1120'
+                ? synthesizeIntelTrackPcm(44100)
+                : synthesizeTrackPcm(44100);
+        }
+        fs.writeFileSync(wavPath, Buffer.from(encodeStereoWav(pcm)));
+
+        await execFileAsync(ffmpegBin, [
+          '-y',
+          '-i',
+          rawMp4,
+          '-i',
+          wavPath,
+          '-map',
+          '0:v:0',
+          '-map',
+          '1:a:0',
+          '-c:v',
+          'copy',
+          '-c:a',
+          'aac',
+          '-b:a',
+          '192k',
+          '-movflags',
+          '+faststart',
+          '-shortest',
+          outMp4,
+        ]);
+
+        const outBuf = fs.readFileSync(outMp4);
+        res.setHeader('Content-Type', 'video/mp4');
+        res.setHeader('Content-Length', String(outBuf.length));
+        res.send(outBuf);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : '音频极速混流失败';
+        res.status(500).json({ error: message });
+      } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      }
+    }
+  );
 
   // Never fall through to SPA HTML on /api/* routes or Express body errors
   app.use('/api', (_req, res) => {

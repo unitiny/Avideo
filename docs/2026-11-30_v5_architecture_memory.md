@@ -12,54 +12,50 @@
   - 配方 `morning-brief-v5` 设置 `allowNoHook: true`，**第 1 幕直接为 `market_chrono_board`**（`420 帧 / 14.0s`）。
   - 顶部大标题下方强制显示精确至分钟的北京时间标签（`heroTimestamp`，例如 `截至 11月30日 21:04 北京时间`），让观众一眼确认数据新鲜度与开盘状态。
 
-### 2. 分时图 100% 真实交易所数据核对 + 简洁无均线 + 金油基准与异动大宗
-- **历史缺陷彻底根治**（已落入 `scripts/fetch-market-data.ts`）：
-  1. **修复新浪 `CHA50CFD` 分钟线解析错位**：`getGlobalFuturesMinLine` 第 0 行为 10 列，第 1..N 行为 6 列，严格以官方 `prevSettle` 为基准并输出真实量能。
-  2. **Yahoo Finance 高精度 2m/5m 实盘拉取 + 极值保留降采样**：保留开盘首点、收盘末点及全天最高/最低极值。
-  3. **分时图禁止叠加均线（`hideAvgLine: true`）**：小尺寸分时图加黄色均线会与主曲线重叠干扰视觉，V5 一律只画纯净价格实盘曲线 + 0% 虚线 + 极值刻度 + 底部量能柱。
-  4. **大宗商品「金油常驻 + 其他异动显」规则（`commodityDisplayMode: "baseline_plus_anomalies"`）**：
-     - **黄金（COMEX 黄金）与原油（WTI 原油）作为基准常驻展示**（即使未达异动阈值也展示）；
-     - **其余品种（天然气、比特币、铜、白银等）仅在触发异动（`|涨跌幅| >= 2.5%`）时特别展示**并加「异动」标签与纯实盘迷你曲线，未异动不占版面。
+### 2. V5.1 盘前一览极简居中看板（2026-12-02 定版 · 以后永久遵守）
+- **永久精简红线（下次及未来剧集一律遵守，不再生成冗余项）**：
+  1. **只保留涨跌幅（`%`），去掉一切具体价格/点位**（如 `(24,800)`、`(9,883)`、`(5,417)`、`$3,622`、`$86.17`、`13,045` 等），`盘前一览` 与 `宏观汇总` 均适用（`hidePrices: true`）。
+  2. **盘前一览去掉全部分时图（`boardLayout: "centered_compact_pct"`, `hideIntradayCharts: true`）**：不再在首幕绘制分时曲线/量能柱，整体内容向画面中心收缩，保留上下左右充足的抖音安全留白（`safeMarginX: 92`，垂直居中于 `y≈350..1500`）。
+  3. **严禁再生成冗余解说句与平稳占位文案**：`盘前一览` 一律清空 `usReason`、`asiaReason`、`commodityReason`、`intradayShapeNote`，且**严禁出现**“其余大宗/加密品种均在±2.5%内平稳运行”等废话占位条。
+  4. **大宗商品「金油常驻 + 其他异动才显」**：常驻仅展示 `COMEX 黄金` 与 `WTI 原油` 涨跌幅；天然气/比特币/铜等**仅在 `|涨跌幅| >= 2.5%` 时额外增显带「异动」标签的一行**，未异动则不显示、不留废话。
 
-### 3. 三张事件海报纯净整图展示 + 抖音左右安全留白
+### 3. 三张事件海报纯净整图展示
 - **V5 规范**：
   - 采用 `presentationStyle: "v5_clean_slide"`（`beats: []`，0 遮挡、0 画框、0 放大镜，原图 100% 不做任何修改）。
-  - **抖音左右安全留白（统一红线）**：视频发抖音左右贴边会被裁剪/遮挡，全片强制加大左右安全边距：
-    - 盘前一览看板：`safeMarginX: 56`
-    - 三张事件海报：`safeMarginX: 72`（在留白空间内最大化放大展示原图）
-    - 四页纯黑笔记：`safeMarginX: 82`
+  - 如海报原图已预留安全边距，采用 `fullBleed: true` 全屏铺满；否则设 `safeMarginX: 72`。
   - 动效克制流畅：**右侧平滑滑入（0..16 帧）→ 静停完整阅读 → 左侧平滑滑出（末 14 帧）**。
 
 ### 4. 分事件极简白黄大字笔记（海报移出后紧跟对应笔记）
 - **核心审美原则（必须严格执行，绝不堆砌冗余与杂色）**：
   1. **色彩极简**：纯黑底 `#000000` + **仅白色（`#FFFFFF`）和黄色（`#FACC15` / `#FEF08A`）**（`minimalStyle: "white_gold"`），**严禁出现蓝色、青色、红绿杂色或花哨彩色胶囊标签**。
   2. **超大字号 + 宽留白**：`safeMarginX: 82`，字号自动放大至 `40–48px`，手机端一眼扫完毫不费力。
-  3. **极简两段式结构（去掉一切“异动信号 / 机会聚焦 / 排雷 / 定调 / 铁律”等臃肿分栏）**：
-     - 顶部仅留板块大标题（如 `一、AI算力`、`二、华为链 / 国产替代`、`三、商业航天 / 太空算力`）+ 极细金线。
+  3. **无黄底块、无左侧黄竖线、观点强制换行**：`分析与观点` 与 `核心变量` 均采用干净纯黑底白字排版，观点另起一行（`\n观点：...`）。
+  4. **极简两段式结构（去掉一切“异动信号 / 机会聚焦 / 排雷 / 定调 / 铁律”等臃肿分栏）**：
+     - 顶部仅留板块大标题（如 `一、AI算力`）+ 极细金线。
      - **核心事件**：直接把用户提供的该板块原始事件简洁列出（白字 + 黄点）。
-     - **分析与观点**：**2–3 句话直白说完**——讲透这件事的**本质是什么、核心是什么、明确观点是什么**，不绕弯、不啰嗦。
+     - **分析与观点**：**2–3 句话直白说完**——讲透这件事的**本质是什么、核心是什么、明确观点是什么**。
 
-### 5. 宏观专属终章（只列宏观 + 一句话核心变量）
-- **V5 规范**：
-  - 第 8 幕（`08-macro-finale`）同样采用极简白黄大字风格（`minimalStyle: "white_gold"`，`safeMarginX: 82`，末尾静停 `slideOut: false` 便于截屏）：
-    1. **宏观一览**：直接把用户发来的宏观全文（央行/美债、美股/加密、期货、亚太/A50、世界重点、美股预判）配最新实盘清晰列出，绝不重复三个产业事件。
-    2. **核心变量**：去掉冗长定调与操作铁律，**只用 1–2 句直白点出今日最核心变量**（例如上周五大涨延续与外围走强带来的增量资金预期，或直接沿用用户给出的总结）。
+### 5. 宏观专属终章（只列涨跌幅宏观 + 核心变量） & 平台发布文案
+- **宏观终章**：第 8 幕（`08-macro-finale`）采用极简白黄大字（`minimalStyle: "white_gold"`，`safeMarginX: 82`，末尾静停 `slideOut: false`），**去掉所有具体价格/点位，仅保留涨跌幅**，下方直出 `核心变量`。
+- **平台发布文案（`metadata.publishCopy`）**：每期新剧集必须同步填写 `title`（标题）、`description`（简介）、`tags`（话题标签数组），供工作台右侧「平台发布文案」卡片一键复制发布至抖音/小红书/视频号。
 
 ---
 
-## 二、日常新做一期 V5 剧集的标准步骤
+## 二、日常新做一期 V5.1 剧集的标准步骤
 
-1. **隔离建目录 & 抓取实时分时**：
+1. **隔离建目录 & 抓取实时行情**：
    ```bash
-   mkdir -p episodes/YYYY-MM-DD-v5/assets
-   npx tsx scripts/fetch-market-data.ts --date YYYY-MM-DD --out episodes/YYYY-MM-DD-v5/market_verified.json --audit episodes/YYYY-MM-DD-v5/market_audit.md
+   mkdir -p episodes/YYYY-MM-DD/assets
+   npx tsx scripts/fetch-market-data.ts --date YYYY-MM-DD --out episodes/YYYY-MM-DD/market_verified.json --audit episodes/YYYY-MM-DD/market_audit.md
    ```
-2. **核验分时真实性**：检查 `market_audit.md`（0 换月告警、确认 Yahoo 2m/5m 与 Sina SGX 真实曲线及 `points[47] === changePct`）。
-3. **拷贝当日海报至本剧集 `assets/`**：杜绝跨目录引用，保证版本绝对隔离。
-4. **基于 `morning-brief-v5` 生成 `episodes/YYYY-MM-DD-v5/episode.json`**，填写精确北京时间 `heroTimestamp`、三篇独立深度分析笔记与宏观专属终章。
-5. **运行双检**：
+2. **拷贝当日海报至本剧集 `assets/`**：杜绝跨目录引用，保证版本绝对隔离。
+3. **生成 `episodes/YYYY-MM-DD/episode.json`**：
+   - 第 1 幕设 `boardLayout: "centered_compact_pct"`、`hideIntradayCharts: true`、`hidePrices: true`、`safeMarginX: 92`，清空所有 `*Reason` 文案；
+   - 第 8 幕去掉所有具体价格/点位，仅留涨跌幅；
+   - `metadata.publishCopy` 填写当日平台发布标题、简介与标签。
+4. **运行双检**：
    ```bash
-   npx tsx scripts/validate-episode.ts episodes/YYYY-MM-DD-v5/episode.json
+   npx tsx scripts/validate-episode.ts episodes/YYYY-MM-DD/episode.json
    npm test
    ```
-6. **视觉抽帧检查**：在工作台或 Playwright 抽查第 1 幕（分时图与时间戳）、海报原图、三篇独立笔记及宏观终章，确认无文字溢出或排版拥挤后即可导出 MP4。
+5. **视觉抽帧检查**：抽查第 1 幕（居中极简涨跌幅看板）、海报、三篇笔记、宏观终章及右侧平台发布文案卡片，确认无溢出与视觉缺陷后即可导出高清 MP4。

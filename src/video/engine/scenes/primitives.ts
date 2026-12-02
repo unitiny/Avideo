@@ -995,10 +995,12 @@ export function drawCleanIndexCard(
   const heroShapeNote = options?.heroShapeNote;
   const isHero = Boolean(heroShapeNote);
   const isCompact = !isHero && h <= 226;
+  const isPending = Boolean(item.pendingLabel);
   const isPos = item.changePct >= 0;
-  const pctColor =
-    options?.accentColorOverride ??
-    (light ? (isPos ? '#DC2626' : '#059669') : isPos ? '#F87171' : item.color);
+  const pctColor = isPending
+    ? '#94A3B8'
+    : options?.accentColorOverride ??
+      (light ? (isPos ? '#DC2626' : '#059669') : isPos ? '#F87171' : item.color);
 
   ctx.save();
   ctx.globalAlpha = clamp(p * 1.6, 0, 1);
@@ -1031,7 +1033,7 @@ export function drawCleanIndexCard(
     ctx.fillStyle = heroBg;
   } else if (polished) {
     if (activeGlow) {
-      ctx.shadowColor = `${pctColor}44`;
+      ctx.shadowColor = isPending ? 'rgba(148, 163, 184, 0.2)' : `${pctColor}44`;
       ctx.shadowBlur = 24;
     }
     const glassBg = ctx.createLinearGradient(x, y, x, y + h);
@@ -1089,65 +1091,127 @@ export function drawCleanIndexCard(
   ctx.fillStyle = light ? (isHero ? '#78350F' : '#0F172A') : isHero ? '#FEF3C7' : '#F8FAFC';
   ctx.fillText(item.name, x + (isHero ? 28 : 18), y + headerCenterY, w - (isHero ? 56 : 36));
 
-  const valT = easeOutCubic(clamp((localF - enterFrame) / 18, 0, 1));
-  const curVal = lerp(0, item.changePct, valT);
-  const valStr = `${curVal >= 0 ? '+' : ''}${curVal.toFixed(2)}%`;
-
-  // Hero readout color: Gold if explicit override on A50 Hero, else Red up / Emerald Green down
-  const heroNumColor = options?.accentColorOverride
-    ? options.accentColorOverride
-    : light
-      ? isPos
-        ? '#DC2626'
-        : '#059669'
-      : isPos
-        ? '#F87171'
-        : '#34D399';
-
-  // Content Row: Left Giant Percentage Tile (with 3-chevron arrow backdrop) + Right Full-Day 分时
+  // Content Row: Left Giant Percentage Tile + Right Full-Day 分时 (or clean Pending state)
   const padX = isHero ? 24 : 14;
   const chartTop = y + (isHero ? 88 : isCompact ? 54 : 68);
   const chartH = isHero ? (heroInstant ? h - 226 : h - 202) : h - (isCompact ? 66 : 82);
   const kW = isHero ? 336 : Math.min(286, Math.round((w - padX * 2 - 10) * 0.42));
   const intraW = w - padX * 2 - kW - (isHero ? 14 : 10);
 
-  const intraDrawT = clamp((localF - enterFrame - 6) / 34, 0, 1);
-  const loopPhase = ((localF + enterFrame) % 90) / 90;
+  if (isPending) {
+    const leftX = x + padX;
+    const rightX = x + padX + kW + (isHero ? 14 : 10);
+    const labelCol = light ? '#475569' : '#94A3B8';
 
-  drawChangePctHeroBox(
-    ctx,
-    x + padX,
-    chartTop,
-    kW,
-    chartH,
-    item.changePct,
-    valStr,
-    localF,
-    enterFrame,
-    heroNumColor,
-    light ? (isHero ? '#92400E' : '#475569') : isHero ? '#FDE68A' : '#94A3B8',
-    isHero,
-    light
-  );
+    // Left pending status box (clean muted "待开盘", zero fake % or chevrons)
+    ctx.fillStyle = light ? '#F8FAFC' : 'rgba(7, 11, 18, 0.88)';
+    roundRect(ctx, leftX, chartTop, kW, chartH, 10);
+    ctx.fill();
+    ctx.strokeStyle = light ? '#E2E8F0' : 'rgba(148, 163, 184, 0.18)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
 
-  drawMiniIntradayChart(
-    ctx,
-    x + padX + kW + (isHero ? 14 : 10),
-    chartTop,
-    intraW,
-    chartH,
-    item.points,
-    item.volumes,
-    pctColor,
-    intraDrawT,
-    loopPhase,
-    light ? (isHero ? '#92400E' : '#475569') : isHero ? '#FDE68A' : '#94A3B8',
-    isHero,
-    light,
-    item.extremeLowTag,
-    Boolean(options?.showAxisBounds),
-    Boolean(options?.hideAvgLine)
-  );
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.font = `800 ${isHero ? 26 : 19}px ${FONT}`;
+    ctx.fillStyle = labelCol;
+    ctx.fillText('涨跌幅', leftX + 10, chartTop + 6);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `900 ${isHero ? 56 : 36}px ${FONT}`;
+    ctx.fillStyle = light ? '#64748B' : '#CBD5E1';
+    ctx.fillText(item.pendingLabel ?? '待开盘', leftX + kW / 2, chartTop + chartH * 0.58, kW - 18);
+
+    // Right pending intraday box (clean waiting state, zero fake curve)
+    ctx.fillStyle = light ? '#F8FAFC' : 'rgba(7, 11, 18, 0.84)';
+    roundRect(ctx, rightX, chartTop, intraW, chartH, 10);
+    ctx.fill();
+    ctx.strokeStyle = light ? '#E2E8F0' : 'rgba(148, 163, 184, 0.16)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.font = `800 ${isHero ? 26 : 20}px ${FONT}`;
+    ctx.fillStyle = labelCol;
+    ctx.fillText('分时', rightX + 10, chartTop + 6);
+
+    ctx.textAlign = 'right';
+    ctx.font = `700 ${isHero ? 21 : 16}px ${FONT}`;
+    ctx.fillStyle = light ? '#94A3B8' : 'rgba(148, 163, 184, 0.72)';
+    ctx.fillText('暂未开盘', rightX + intraW - 9, chartTop + 7);
+
+    // Subtle dashed 0% line
+    const midY = chartTop + chartH * 0.56;
+    ctx.strokeStyle = light ? 'rgba(15, 23, 42, 0.16)' : 'rgba(255, 255, 255, 0.16)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(rightX + 12, midY);
+    ctx.lineTo(rightX + intraW - 12, midY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `700 ${isHero ? 26 : 20}px ${FONT}`;
+    ctx.fillStyle = light ? '#64748B' : 'rgba(148, 163, 184, 0.85)';
+    ctx.fillText('开盘后更新实盘', rightX + intraW / 2, midY - 12, intraW - 20);
+  } else {
+    const valT = easeOutCubic(clamp((localF - enterFrame) / 18, 0, 1));
+    const curVal = lerp(0, item.changePct, valT);
+    const valStr = `${curVal >= 0 ? '+' : ''}${curVal.toFixed(2)}%`;
+
+    // Hero readout color: Gold if explicit override on A50 Hero, else Red up / Emerald Green down
+    const heroNumColor = options?.accentColorOverride
+      ? options.accentColorOverride
+      : light
+        ? isPos
+          ? '#DC2626'
+          : '#059669'
+        : isPos
+          ? '#F87171'
+          : '#34D399';
+
+    const intraDrawT = clamp((localF - enterFrame - 6) / 34, 0, 1);
+    const loopPhase = ((localF + enterFrame) % 90) / 90;
+
+    drawChangePctHeroBox(
+      ctx,
+      x + padX,
+      chartTop,
+      kW,
+      chartH,
+      item.changePct,
+      valStr,
+      localF,
+      enterFrame,
+      heroNumColor,
+      light ? (isHero ? '#92400E' : '#475569') : isHero ? '#FDE68A' : '#94A3B8',
+      isHero,
+      light
+    );
+
+    drawMiniIntradayChart(
+      ctx,
+      x + padX + kW + (isHero ? 14 : 10),
+      chartTop,
+      intraW,
+      chartH,
+      item.points,
+      item.volumes,
+      pctColor,
+      intraDrawT,
+      loopPhase,
+      light ? (isHero ? '#92400E' : '#475569') : isHero ? '#FDE68A' : '#94A3B8',
+      isHero,
+      light,
+      item.extremeLowTag,
+      Boolean(options?.showAxisBounds),
+      Boolean(options?.hideAvgLine)
+    );
+  }
 
   if (heroShapeNote) {
     if (heroInstant) {

@@ -18,6 +18,8 @@ export interface CleanIndexChartItem {
   volumes: number[];
   /** Optional intraday extreme callout pin drawn on the 분시/分时 chart (e.g. "盘中低 -4.33%") */
   extremeLowTag?: string;
+  /** Optional pre-open pending state label (e.g. "待开盘") — hides fake curves/numbers until market opens */
+  pendingLabel?: string;
 }
 
 export interface MarketCommodityWatchItem {
@@ -165,6 +167,12 @@ export interface MarketBoardSceneData {
   commodityDisplayMode?: 'anomalies_only' | 'baseline_plus_anomalies';
   /** Commodity IDs always displayed in baseline_plus_anomalies mode (defaults to ['gold', 'crude-oil']) */
   baselineCommodityIds?: string[];
+  /** Optional layout preset: centered_compact_pct removes intraday charts, prices & verbose text, centering cleanly with wide 4-side safe margins */
+  boardLayout?: 'classic' | 'centered_compact_pct';
+  /** Hide intraday charts on market_chrono_board */
+  hideIntradayCharts?: boolean;
+  /** Hide concrete index points / dollar prices and keep only % changes */
+  hidePrices?: boolean;
   minimalHeader?: boolean;
   /** Enables 4-side Douyin safe-zone margins (left/right/top/bottom breathing space) */
   safeInset?: boolean;
@@ -341,6 +349,8 @@ export interface AnimatedPosterStageData {
   safeInset?: boolean;
   /** Explicit horizontal safe-zone padding (px on 1080w canvas) for Douyin side breathing room */
   safeMarginX?: number;
+  /** Render poster edge-to-edge full-screen (1080x1920) when artwork already embeds its own safe margins */
+  fullBleed?: boolean;
   headerTag?: string;
   kicker: string;
   headline: string;
@@ -752,6 +762,12 @@ export interface EpisodeManifest {
     recipeId?: string;
     forkedFrom?: string;
     exportedUrl?: string;
+    /** Platform-ready publishing copy (title, description, tags) for 1-click copy in studio sidebar */
+    publishCopy?: {
+      title: string;
+      description: string;
+      tags: string[];
+    };
   };
 }
 

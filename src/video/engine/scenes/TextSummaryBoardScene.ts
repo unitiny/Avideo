@@ -335,24 +335,48 @@ function measureSingleSheetLayout(
       }
 
       if (sec.analysis) {
-        const prefix = sec.analysis.label ? `${sec.analysis.label}：` : '';
-        const fullText = `${prefix}${sec.analysis.text}`;
-        ctx.font = `800 ${bodyFS}px ${FONT}`;
-        const lines = hasNoteHeader || isMinimalWhiteGold
-          ? wrapLinesKinsoku(ctx, fullText, maxTextW - 22)
-          : wrapLines(ctx, fullText, maxTextW - 18);
-        const segLines = splitPrefixedWrappedLines(
-          lines,
-          prefix.length,
-          '#FACC15',
-          '#FEF08A',
-          true
-        );
-        const h = Math.max(1, lines.length) * lineH;
-        items.push({ kind: 'analysis', lines: segLines, height: h });
-        contentOnlyH += h;
-        extraPad += 6;
-        gapCount++;
+        if (isMinimalWhiteGold) {
+          // Clean plain-white multi-paragraph layout: NO yellow box, NO yellow text tint, NO left yellow bar
+          const paragraphs = sec.analysis.text
+            .split('\n')
+            .map((p) => p.trim())
+            .filter((p) => p.length > 0);
+          ctx.font = `700 ${bodyFS}px ${FONT}`;
+          paragraphs.forEach((para, pIdx) => {
+            const fullText = pIdx === 0 && sec.analysis?.label ? `${sec.analysis.label}：${para}` : para;
+            const lines = wrapLinesKinsoku(ctx, fullText, maxTextW);
+            const segLines = lines.map((l) => [
+              {
+                text: l,
+                color: '#FFFFFF',
+                bold: false,
+              },
+            ]);
+            const h = Math.max(1, lines.length) * lineH;
+            items.push({ kind: 'analysis', lines: segLines, height: h });
+            contentOnlyH += h;
+            gapCount++;
+          });
+        } else {
+          const prefix = sec.analysis.label ? `${sec.analysis.label}：` : '';
+          const fullText = `${prefix}${sec.analysis.text}`;
+          ctx.font = `800 ${bodyFS}px ${FONT}`;
+          const lines = hasNoteHeader
+            ? wrapLinesKinsoku(ctx, fullText, maxTextW - 22)
+            : wrapLines(ctx, fullText, maxTextW - 18);
+          const segLines = splitPrefixedWrappedLines(
+            lines,
+            prefix.length,
+            '#FACC15',
+            '#FEF08A',
+            true
+          );
+          const h = Math.max(1, lines.length) * lineH;
+          items.push({ kind: 'analysis', lines: segLines, height: h });
+          contentOnlyH += h;
+          extraPad += 6;
+          gapCount++;
+        }
       }
 
       const effectiveGaps = Math.max(0, gapCount - 1);
@@ -393,8 +417,9 @@ function measureSingleSheetLayout(
       const positioned: Array<MeasuredSection & { y: number }> = measuredRaw.map((raw) => {
         let itemY = titleH;
         const laidOutItems = raw.items.map((it) => {
-          const yOffset = it.kind === 'analysis' ? itemY + 6 : itemY;
-          itemY += it.height + (it.kind === 'analysis' ? 6 : 0) + finalItemGap;
+          const pad = it.kind === 'analysis' && !isMinimalWhiteGold ? 6 : 0;
+          const yOffset = itemY + pad;
+          itemY += it.height + pad + finalItemGap;
           return {
             kind: it.kind,
             lines: it.lines,
@@ -542,30 +567,44 @@ function drawStaticSummarySheet(
           }
         });
       } else if (item.kind === 'analysis') {
-        ctx.fillStyle = 'rgba(250, 204, 21, 0.09)';
-        roundRect(
-          ctx,
-          plan.padX,
-          itemY - 6,
-          fullW - (hasNoteHeader || secIdx === 0 ? 0 : 28),
-          item.height + 12,
-          8
-        );
-        ctx.fill();
-        ctx.fillStyle = '#FACC15';
-        roundRect(ctx, plan.padX, itemY - 6, 4, item.height + 12, 2);
-        ctx.fill();
+        if (isMinimalWhiteGold) {
+          // Pure crisp white body directly on black — no yellow box, no yellow text, no left yellow line
+          item.lines.forEach((segs, lIdx) => {
+            let curX = plan.padX;
+            const ly = itemY + lIdx * plan.lineH;
+            for (const seg of segs) {
+              ctx.font = `${seg.extraBold ? 900 : seg.bold ? 800 : 700} ${plan.bodyFS}px ${FONT}`;
+              ctx.fillStyle = seg.color;
+              ctx.fillText(seg.text, curX, ly);
+              curX += ctx.measureText(seg.text).width;
+            }
+          });
+        } else {
+          ctx.fillStyle = 'rgba(250, 204, 21, 0.09)';
+          roundRect(
+            ctx,
+            plan.padX,
+            itemY - 6,
+            fullW - (hasNoteHeader || secIdx === 0 ? 0 : 28),
+            item.height + 12,
+            8
+          );
+          ctx.fill();
+          ctx.fillStyle = '#FACC15';
+          roundRect(ctx, plan.padX, itemY - 6, 4, item.height + 12, 2);
+          ctx.fill();
 
-        item.lines.forEach((segs, lIdx) => {
-          let curX = plan.padX + 16;
-          const ly = itemY + lIdx * plan.lineH;
-          for (const seg of segs) {
-            ctx.font = `${seg.extraBold ? 900 : seg.bold ? 800 : 700} ${plan.bodyFS}px ${FONT}`;
-            ctx.fillStyle = seg.color;
-            ctx.fillText(seg.text, curX, ly);
-            curX += ctx.measureText(seg.text).width;
-          }
-        });
+          item.lines.forEach((segs, lIdx) => {
+            let curX = plan.padX + 16;
+            const ly = itemY + lIdx * plan.lineH;
+            for (const seg of segs) {
+              ctx.font = `${seg.extraBold ? 900 : seg.bold ? 800 : 700} ${plan.bodyFS}px ${FONT}`;
+              ctx.fillStyle = seg.color;
+              ctx.fillText(seg.text, curX, ly);
+              curX += ctx.measureText(seg.text).width;
+            }
+          });
+        }
       } else {
         item.lines.forEach((segs, lIdx) => {
           let curX = plan.padX;

@@ -4148,8 +4148,9 @@ function drawCleanIndexCard(ctx, x, y, w, h, item, localF, enterFrame, slideFrom
   const heroShapeNote = options?.heroShapeNote;
   const isHero = Boolean(heroShapeNote);
   const isCompact = !isHero && h <= 226;
+  const isPending = Boolean(item.pendingLabel);
   const isPos = item.changePct >= 0;
-  const pctColor = options?.accentColorOverride ?? (light ? isPos ? "#DC2626" : "#059669" : isPos ? "#F87171" : item.color);
+  const pctColor = isPending ? "#94A3B8" : options?.accentColorOverride ?? (light ? isPos ? "#DC2626" : "#059669" : isPos ? "#F87171" : item.color);
   ctx.save();
   ctx.globalAlpha = clamp(p * 1.6, 0, 1);
   if (slideFrom === "left") ctx.translate(lerp(-140, 0, e), 0);
@@ -4180,7 +4181,7 @@ function drawCleanIndexCard(ctx, x, y, w, h, item, localF, enterFrame, slideFrom
     ctx.fillStyle = heroBg;
   } else if (polished) {
     if (activeGlow) {
-      ctx.shadowColor = `${pctColor}44`;
+      ctx.shadowColor = isPending ? "rgba(148, 163, 184, 0.2)" : `${pctColor}44`;
       ctx.shadowBlur = 24;
     }
     const glassBg = ctx.createLinearGradient(x, y, x, y + h);
@@ -4216,50 +4217,101 @@ function drawCleanIndexCard(ctx, x, y, w, h, item, localF, enterFrame, slideFrom
   ctx.font = `900 ${isHero ? 48 : isCompact ? 33 : 36}px ${FONT}`;
   ctx.fillStyle = light ? isHero ? "#78350F" : "#0F172A" : isHero ? "#FEF3C7" : "#F8FAFC";
   ctx.fillText(item.name, x + (isHero ? 28 : 18), y + headerCenterY, w - (isHero ? 56 : 36));
-  const valT = easeOutCubic(clamp((localF - enterFrame) / 18, 0, 1));
-  const curVal = lerp(0, item.changePct, valT);
-  const valStr = `${curVal >= 0 ? "+" : ""}${curVal.toFixed(2)}%`;
-  const heroNumColor = options?.accentColorOverride ? options.accentColorOverride : light ? isPos ? "#DC2626" : "#059669" : isPos ? "#F87171" : "#34D399";
   const padX = isHero ? 24 : 14;
   const chartTop = y + (isHero ? 88 : isCompact ? 54 : 68);
   const chartH = isHero ? heroInstant ? h - 226 : h - 202 : h - (isCompact ? 66 : 82);
   const kW = isHero ? 336 : Math.min(286, Math.round((w - padX * 2 - 10) * 0.42));
   const intraW = w - padX * 2 - kW - (isHero ? 14 : 10);
-  const intraDrawT = clamp((localF - enterFrame - 6) / 34, 0, 1);
-  const loopPhase = (localF + enterFrame) % 90 / 90;
-  drawChangePctHeroBox(
-    ctx,
-    x + padX,
-    chartTop,
-    kW,
-    chartH,
-    item.changePct,
-    valStr,
-    localF,
-    enterFrame,
-    heroNumColor,
-    light ? isHero ? "#92400E" : "#475569" : isHero ? "#FDE68A" : "#94A3B8",
-    isHero,
-    light
-  );
-  drawMiniIntradayChart(
-    ctx,
-    x + padX + kW + (isHero ? 14 : 10),
-    chartTop,
-    intraW,
-    chartH,
-    item.points,
-    item.volumes,
-    pctColor,
-    intraDrawT,
-    loopPhase,
-    light ? isHero ? "#92400E" : "#475569" : isHero ? "#FDE68A" : "#94A3B8",
-    isHero,
-    light,
-    item.extremeLowTag,
-    Boolean(options?.showAxisBounds),
-    Boolean(options?.hideAvgLine)
-  );
+  if (isPending) {
+    const leftX = x + padX;
+    const rightX = x + padX + kW + (isHero ? 14 : 10);
+    const labelCol = light ? "#475569" : "#94A3B8";
+    ctx.fillStyle = light ? "#F8FAFC" : "rgba(7, 11, 18, 0.88)";
+    roundRect(ctx, leftX, chartTop, kW, chartH, 10);
+    ctx.fill();
+    ctx.strokeStyle = light ? "#E2E8F0" : "rgba(148, 163, 184, 0.18)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    ctx.font = `800 ${isHero ? 26 : 19}px ${FONT}`;
+    ctx.fillStyle = labelCol;
+    ctx.fillText("\u6DA8\u8DCC\u5E45", leftX + 10, chartTop + 6);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `900 ${isHero ? 56 : 36}px ${FONT}`;
+    ctx.fillStyle = light ? "#64748B" : "#CBD5E1";
+    ctx.fillText(item.pendingLabel ?? "\u5F85\u5F00\u76D8", leftX + kW / 2, chartTop + chartH * 0.58, kW - 18);
+    ctx.fillStyle = light ? "#F8FAFC" : "rgba(7, 11, 18, 0.84)";
+    roundRect(ctx, rightX, chartTop, intraW, chartH, 10);
+    ctx.fill();
+    ctx.strokeStyle = light ? "#E2E8F0" : "rgba(148, 163, 184, 0.16)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    ctx.font = `800 ${isHero ? 26 : 20}px ${FONT}`;
+    ctx.fillStyle = labelCol;
+    ctx.fillText("\u5206\u65F6", rightX + 10, chartTop + 6);
+    ctx.textAlign = "right";
+    ctx.font = `700 ${isHero ? 21 : 16}px ${FONT}`;
+    ctx.fillStyle = light ? "#94A3B8" : "rgba(148, 163, 184, 0.72)";
+    ctx.fillText("\u6682\u672A\u5F00\u76D8", rightX + intraW - 9, chartTop + 7);
+    const midY = chartTop + chartH * 0.56;
+    ctx.strokeStyle = light ? "rgba(15, 23, 42, 0.16)" : "rgba(255, 255, 255, 0.16)";
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(rightX + 12, midY);
+    ctx.lineTo(rightX + intraW - 12, midY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `700 ${isHero ? 26 : 20}px ${FONT}`;
+    ctx.fillStyle = light ? "#64748B" : "rgba(148, 163, 184, 0.85)";
+    ctx.fillText("\u5F00\u76D8\u540E\u66F4\u65B0\u5B9E\u76D8", rightX + intraW / 2, midY - 12, intraW - 20);
+  } else {
+    const valT = easeOutCubic(clamp((localF - enterFrame) / 18, 0, 1));
+    const curVal = lerp(0, item.changePct, valT);
+    const valStr = `${curVal >= 0 ? "+" : ""}${curVal.toFixed(2)}%`;
+    const heroNumColor = options?.accentColorOverride ? options.accentColorOverride : light ? isPos ? "#DC2626" : "#059669" : isPos ? "#F87171" : "#34D399";
+    const intraDrawT = clamp((localF - enterFrame - 6) / 34, 0, 1);
+    const loopPhase = (localF + enterFrame) % 90 / 90;
+    drawChangePctHeroBox(
+      ctx,
+      x + padX,
+      chartTop,
+      kW,
+      chartH,
+      item.changePct,
+      valStr,
+      localF,
+      enterFrame,
+      heroNumColor,
+      light ? isHero ? "#92400E" : "#475569" : isHero ? "#FDE68A" : "#94A3B8",
+      isHero,
+      light
+    );
+    drawMiniIntradayChart(
+      ctx,
+      x + padX + kW + (isHero ? 14 : 10),
+      chartTop,
+      intraW,
+      chartH,
+      item.points,
+      item.volumes,
+      pctColor,
+      intraDrawT,
+      loopPhase,
+      light ? isHero ? "#92400E" : "#475569" : isHero ? "#FDE68A" : "#94A3B8",
+      isHero,
+      light,
+      item.extremeLowTag,
+      Boolean(options?.showAxisBounds),
+      Boolean(options?.hideAvgLine)
+    );
+  }
   if (heroShapeNote) {
     if (heroInstant) {
       const noteEnter = enterFrame + 4;
@@ -7501,6 +7553,32 @@ function easeInCubic(t) {
   const x = clamp(t, 0, 1);
   return x * x * x;
 }
+var v5PosterBitmapCache = /* @__PURE__ */ new WeakMap();
+function getPrescaledV5PosterCanvas(img, sx, sy, sw, sh, dw, dh) {
+  if (typeof document === "undefined" || dw <= 0 || dh <= 0) return null;
+  let perImg = v5PosterBitmapCache.get(img);
+  if (!perImg) {
+    perImg = /* @__PURE__ */ new Map();
+    v5PosterBitmapCache.set(img, perImg);
+  }
+  const key = `${Math.round(sx)}_${Math.round(sy)}_${Math.round(sw)}_${Math.round(sh)}_${dw}x${dh}`;
+  const existing = perImg.get(key);
+  if (existing) return existing;
+  const off = document.createElement("canvas");
+  off.width = dw;
+  off.height = dh;
+  const octx = off.getContext("2d", { alpha: false });
+  if (!octx) return null;
+  octx.imageSmoothingEnabled = true;
+  octx.imageSmoothingQuality = "high";
+  octx.drawImage(img, sx, sy, sw, sh, 0, 0, dw, dh);
+  if (perImg.size >= 4) {
+    const oldest = perImg.keys().next().value;
+    if (oldest) perImg.delete(oldest);
+  }
+  perImg.set(key, off);
+  return off;
+}
 function renderV5CleanSlidePoster(rc, data, img, nat) {
   const { ctx, frame, localFrame: localF, shot, timeline } = rc;
   const { width, height, totalFrames } = timeline;
@@ -7521,49 +7599,88 @@ function renderV5CleanSlidePoster(rc, data, img, nat) {
     translateX = Math.round(lerp(0, -width * 0.92, t));
     alpha = clamp(1 - t * 0.82, 0.12, 1);
   }
-  const padX = data.safeMarginX ?? 72;
-  const padTop = 34;
-  const padBottom = 40;
-  const availW = width - padX * 2;
-  const availH = height - padTop - padBottom;
-  let drawW = availW;
-  let drawH = availH;
-  if (nat) {
-    const imgAspect = nat.natW / Math.max(1, nat.natH);
-    const boxAspect = availW / Math.max(1, availH);
-    if (imgAspect > boxAspect) {
-      drawW = availW;
-      drawH = Math.round(availW / imgAspect);
+  if (data.fullBleed) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(translateX, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    if (img && nat) {
+      const targetAspect = width / Math.max(1, height);
+      const imgAspect = nat.natW / Math.max(1, nat.natH);
+      let sx = 0;
+      let sy = 0;
+      let sw = nat.natW;
+      let sh = nat.natH;
+      if (imgAspect > targetAspect) {
+        sw = nat.natH * targetAspect;
+        sx = (nat.natW - sw) / 2;
+      } else {
+        sh = nat.natW / targetAspect;
+        sy = (nat.natH - sh) / 2;
+      }
+      const cached = getPrescaledV5PosterCanvas(img, sx, sy, sw, sh, width, height);
+      if (cached) {
+        ctx.drawImage(cached, 0, 0);
+      } else {
+        ctx.drawImage(img, sx, sy, sw, sh, 0, 0, width, height);
+      }
     } else {
-      drawH = availH;
-      drawW = Math.round(availH * imgAspect);
+      drawStyledPlaceholder(ctx, 0, 0, width, height, true);
     }
-  }
-  const drawX = Math.round((width - drawW) / 2);
-  const drawY = Math.round(padTop + (availH - drawH) / 2);
-  ctx.save();
-  ctx.globalAlpha = alpha;
-  ctx.translate(translateX, 0);
-  ctx.shadowColor = "rgba(0, 0, 0, 0.72)";
-  ctx.shadowBlur = 30;
-  ctx.fillStyle = "#05070B";
-  roundRect(ctx, drawX, drawY, drawW, drawH, 16);
-  ctx.fill();
-  ctx.shadowBlur = 0;
-  ctx.save();
-  roundRect(ctx, drawX, drawY, drawW, drawH, 16);
-  ctx.clip();
-  if (img && nat) {
-    ctx.drawImage(img, 0, 0, nat.natW, nat.natH, drawX, drawY, drawW, drawH);
+    ctx.restore();
   } else {
-    drawStyledPlaceholder(ctx, drawX, drawY, drawW, drawH, true);
+    const padX = data.safeMarginX ?? 72;
+    const padTop = 34;
+    const padBottom = 40;
+    const availW = width - padX * 2;
+    const availH = height - padTop - padBottom;
+    let drawW = availW;
+    let drawH = availH;
+    if (nat) {
+      const imgAspect = nat.natW / Math.max(1, nat.natH);
+      const boxAspect = availW / Math.max(1, availH);
+      if (imgAspect > boxAspect) {
+        drawW = availW;
+        drawH = Math.round(availW / imgAspect);
+      } else {
+        drawH = availH;
+        drawW = Math.round(availH * imgAspect);
+      }
+    }
+    const drawX = Math.round((width - drawW) / 2);
+    const drawY = Math.round(padTop + (availH - drawH) / 2);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(translateX, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.shadowColor = "rgba(0, 0, 0, 0.72)";
+    ctx.shadowBlur = 30;
+    ctx.fillStyle = "#05070B";
+    roundRect(ctx, drawX, drawY, drawW, drawH, 16);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.save();
+    roundRect(ctx, drawX, drawY, drawW, drawH, 16);
+    ctx.clip();
+    if (img && nat) {
+      const cached = getPrescaledV5PosterCanvas(img, 0, 0, nat.natW, nat.natH, drawW, drawH);
+      if (cached) {
+        ctx.drawImage(cached, drawX, drawY);
+      } else {
+        ctx.drawImage(img, 0, 0, nat.natW, nat.natH, drawX, drawY, drawW, drawH);
+      }
+    } else {
+      drawStyledPlaceholder(ctx, drawX, drawY, drawW, drawH, true);
+    }
+    ctx.restore();
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.08)";
+    ctx.lineWidth = 1.5;
+    roundRect(ctx, drawX, drawY, drawW, drawH, 16);
+    ctx.stroke();
+    ctx.restore();
   }
-  ctx.restore();
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.08)";
-  ctx.lineWidth = 1.5;
-  roundRect(ctx, drawX, drawY, drawW, drawH, 16);
-  ctx.stroke();
-  ctx.restore();
   const progress = clamp(frame / Math.max(1, totalFrames - 1), 0, 1);
   ctx.fillStyle = "rgba(255, 255, 255, 0.16)";
   ctx.fillRect(0, 8, width, 5);
@@ -9412,7 +9529,534 @@ function drawAnimatedBrushHeroTitle(ctx, width, heroTitle, localF, light, custom
   }
   ctx.restore();
 }
+function renderCenteredCompactPctBoard(rc, data) {
+  const { ctx, frame, localFrame: localF, timeline, episode } = rc;
+  const { width, height, totalFrames } = timeline;
+  const timing = resolveMarketBoardTiming(data.timing);
+  ctx.fillStyle = "#000000";
+  ctx.fillRect(0, 0, width, height);
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.022)";
+  ctx.lineWidth = 1;
+  for (let gx = 0; gx <= width; gx += 60) {
+    ctx.beginPath();
+    ctx.moveTo(gx, 0);
+    ctx.lineTo(gx, height);
+    ctx.stroke();
+  }
+  for (let gy = 0; gy <= height; gy += 60) {
+    ctx.beginPath();
+    ctx.moveTo(0, gy);
+    ctx.lineTo(width, gy);
+    ctx.stroke();
+  }
+  const progress = clamp(frame / Math.max(1, totalFrames - 1), 0, 1);
+  ctx.fillStyle = "rgba(255, 255, 255, 0.14)";
+  ctx.fillRect(0, 8, width, 4);
+  ctx.fillStyle = "#FACC15";
+  ctx.fillRect(0, 8, Math.max(12, width * progress), 4);
+  const activeStage = localF >= timing.a50Start ? 3 : localF >= timing.commodityStart ? 2 : localF >= timing.asiaStart ? 1 : 0;
+  const padX = Math.max(84, data.safeMarginX ?? 92);
+  const fullW = width - padX * 2;
+  const colGap = 20;
+  const colW = Math.floor((fullW - colGap) / 2);
+  const xLeft = padX;
+  const xRight = padX + colW + colGap;
+  const thresholdPct = data.anomalyThresholdPct ?? 2.5;
+  const baselineIds = new Set(data.baselineCommodityIds ?? ["gold", "crude-oil"]);
+  const baselineCommodities = data.commodityWatchlist.filter((item) => baselineIds.has(item.id)).slice(0, 2);
+  const extraAnomalies = data.commodityWatchlist.filter((item) => !baselineIds.has(item.id) && Math.abs(item.changePct) >= thresholdPct).sort((a, b) => Math.abs(b.changePct) - Math.abs(a.changePct)).slice(0, 2);
+  const mastheadH = data.heroTimestamp ? 168 : 124;
+  const labelH = 38;
+  const idxCardH = 166;
+  const comCardH = 152;
+  const anomalyRowH = extraAnomalies.length > 0 ? 114 : 0;
+  const anomalyGap = extraAnomalies.length > 0 ? 14 : 0;
+  const a50CardH = 162;
+  const groupGap = 32;
+  const totalBlockH = mastheadH + 40 + (labelH + idxCardH) + groupGap + (labelH + idxCardH) + groupGap + (labelH + comCardH + anomalyGap + anomalyRowH) + groupGap + (labelH + a50CardH);
+  const startY = Math.max(190, Math.round((height - totalBlockH) / 2) - 34);
+  const usY = startY + mastheadH + 40;
+  const asiaY = usY + labelH + idxCardH + groupGap;
+  const comY = asiaY + labelH + idxCardH + groupGap;
+  const a50Y = comY + labelH + comCardH + anomalyGap + anomalyRowH + groupGap;
+  const spotYs = [
+    usY + labelH + idxCardH / 2,
+    asiaY + labelH + idxCardH / 2,
+    comY + labelH + comCardH / 2,
+    a50Y + labelH + a50CardH / 2
+  ];
+  const spotColors = [
+    "rgba(250, 204, 21, 0.08)",
+    "rgba(250, 204, 21, 0.08)",
+    "rgba(250, 204, 21, 0.08)",
+    "rgba(250, 204, 21, 0.12)"
+  ];
+  const aura = ctx.createRadialGradient(
+    width / 2,
+    spotYs[activeStage],
+    40,
+    width / 2,
+    spotYs[activeStage],
+    520
+  );
+  aura.addColorStop(0, spotColors[activeStage]);
+  aura.addColorStop(1, "rgba(0, 0, 0, 0)");
+  ctx.fillStyle = aura;
+  ctx.fillRect(0, 0, width, height);
+  const heroTitle = data.centeredHeroTitle ?? episode.title;
+  drawAnimatedBrushHeroTitle(
+    ctx,
+    width,
+    heroTitle,
+    localF,
+    false,
+    startY + 56,
+    72,
+    Math.min(780, fullW - 12)
+  );
+  if (data.heroTimestamp) {
+    const tsAlpha = easeOutCubic(clamp((localF - 4) / 10, 0, 1));
+    ctx.save();
+    ctx.globalAlpha = tsAlpha;
+    const tsY = startY + 138;
+    ctx.font = `700 24px ${MONO}, ${FONT}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const tsText = data.heroTimestamp;
+    const textW = ctx.measureText(tsText).width;
+    const tickW = 36;
+    const tickGap = 18;
+    ctx.fillStyle = "rgba(250, 204, 21, 0.52)";
+    ctx.fillRect(width / 2 - textW / 2 - tickGap - tickW, tsY - 1, tickW, 2);
+    ctx.fillRect(width / 2 + textW / 2 + tickGap, tsY - 1, tickW, 2);
+    ctx.fillStyle = "#FEF08A";
+    ctx.fillText(tsText, width / 2, tsY);
+    ctx.restore();
+  }
+  const drawGroupHeader = (gy, title, enterFrame, isActive, rightHint) => {
+    if (localF < enterFrame) return;
+    const p = easeOutCubic(clamp((localF - enterFrame) / 12, 0, 1));
+    ctx.save();
+    ctx.globalAlpha = p;
+    ctx.translate(0, lerp(12, 0, p));
+    ctx.fillStyle = isActive ? "#FACC15" : "rgba(250, 204, 21, 0.65)";
+    roundRect(ctx, xLeft, gy + 11, 8, 16, 4);
+    ctx.fill();
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.font = `800 26px ${FONT}`;
+    ctx.fillStyle = isActive ? "#FEF08A" : "#CBD5E1";
+    ctx.fillText(title, xLeft + 18, gy + 19);
+    const titleW = ctx.measureText(title).width;
+    const ruleStart = xLeft + 18 + titleW + 18;
+    let ruleEnd = xLeft + fullW;
+    if (rightHint) {
+      ctx.font = `600 20px ${FONT}`;
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#94A3B8";
+      ctx.fillText(rightHint, xLeft + fullW, gy + 19);
+      ruleEnd = xLeft + fullW - ctx.measureText(rightHint).width - 16;
+    }
+    if (ruleEnd > ruleStart + 16) {
+      ctx.fillStyle = isActive ? "rgba(250, 204, 21, 0.34)" : "rgba(255, 255, 255, 0.12)";
+      ctx.fillRect(ruleStart, gy + 18, ruleEnd - ruleStart, 1.5);
+    }
+    ctx.restore();
+  };
+  const drawPctTile = (opts) => {
+    const {
+      tx,
+      ty,
+      tw,
+      th,
+      name,
+      changePct,
+      pendingLabel,
+      enterFrame,
+      slideFrom,
+      activeGlow,
+      anomalyBadge = false,
+      horizontalCompact = false
+    } = opts;
+    if (localF < enterFrame) return;
+    const p = getCardEnterProgress(localF, enterFrame, 15);
+    const e = easeOutCubic(p);
+    ctx.save();
+    ctx.globalAlpha = clamp(p * 1.5, 0, 1);
+    const dx = slideFrom === "left" ? lerp(-24, 0, e) : slideFrom === "right" ? lerp(24, 0, e) : 0;
+    const dy = slideFrom === "up" ? lerp(22, 0, e) : 0;
+    ctx.translate(dx, dy);
+    const isPending = Boolean(pendingLabel && pendingLabel.trim().length > 0);
+    const isUp = changePct >= 0;
+    const isBigMove = !isPending && Math.abs(changePct) >= thresholdPct;
+    const accentRgb = isPending ? "148, 163, 184" : isUp ? "239, 68, 68" : "16, 185, 129";
+    const pctColor = isPending ? "#94A3B8" : isUp ? "#F87171" : "#34D399";
+    if (activeGlow || anomalyBadge) {
+      ctx.shadowColor = anomalyBadge ? "rgba(250, 204, 21, 0.24)" : isBigMove ? `rgba(${accentRgb}, 0.22)` : "rgba(255, 255, 255, 0.08)";
+      ctx.shadowBlur = 22;
+    }
+    const bg = ctx.createLinearGradient(tx, ty, tx, ty + th);
+    bg.addColorStop(0, activeGlow ? "#111622" : "#0B0F19");
+    bg.addColorStop(1, "#06080F");
+    ctx.fillStyle = bg;
+    roundRect(ctx, tx, ty, tw, th, 16);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    if (!isPending) {
+      const wash = ctx.createLinearGradient(tx, ty, tx + tw, ty + th);
+      wash.addColorStop(0, "rgba(0, 0, 0, 0)");
+      wash.addColorStop(1, `rgba(${accentRgb}, ${isBigMove ? 0.16 : 0.08})`);
+      ctx.fillStyle = wash;
+      roundRect(ctx, tx, ty, tw, th, 16);
+      ctx.fill();
+    }
+    ctx.strokeStyle = anomalyBadge ? "rgba(250, 204, 21, 0.68)" : activeGlow ? `rgba(${accentRgb}, 0.48)` : "rgba(255, 255, 255, 0.13)";
+    ctx.lineWidth = anomalyBadge || activeGlow ? 1.8 : 1.2;
+    ctx.stroke();
+    ctx.fillStyle = anomalyBadge ? "#FACC15" : isPending ? "#475569" : isUp ? "#EF4444" : "#10B981";
+    roundRect(ctx, tx + 3, ty + 20, 5, th - 40, 2.5);
+    ctx.fill();
+    const rim = ctx.createLinearGradient(tx + 20, ty, tx + tw - 20, ty);
+    rim.addColorStop(0, "rgba(255,255,255,0)");
+    rim.addColorStop(0.5, anomalyBadge ? "rgba(250, 204, 21, 0.45)" : "rgba(255,255,255,0.18)");
+    rim.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = rim;
+    ctx.fillRect(tx + 20, ty + 1, tw - 40, 1.5);
+    const sign = isUp ? "+" : "";
+    const pctText = isPending ? pendingLabel : `${sign}${changePct.toFixed(2)}%`;
+    if (horizontalCompact) {
+      let cursorX = tx + 26;
+      if (anomalyBadge) {
+        const bw = 66;
+        const bh = 32;
+        const by = ty + (th - bh) / 2;
+        ctx.fillStyle = "#FACC15";
+        roundRect(ctx, cursorX, by, bw, bh, 7);
+        ctx.fill();
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.font = `900 20px ${FONT}`;
+        ctx.fillStyle = "#090D16";
+        ctx.fillText("\u5F02\u52A8", cursorX + bw / 2, by + bh / 2 + 1);
+        cursorX += bw + 16;
+      }
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.font = `800 34px ${FONT}`;
+      ctx.fillStyle = "#F8FAFC";
+      ctx.fillText(name, cursorX, ty + th / 2 + 1, tw * 0.46);
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+      ctx.font = `900 54px ${MONO}`;
+      ctx.fillStyle = pctColor;
+      ctx.fillText(pctText, tx + tw - 102, ty + th / 2 + 2);
+      if (!isPending) {
+        drawAnimatedTrendArrow(
+          ctx,
+          tx + tw - 54,
+          ty + th / 2,
+          isUp,
+          localF,
+          enterFrame * 0.03 + 0.17,
+          62
+        );
+      }
+    } else {
+      let titleX = tx + 26;
+      const titleY = ty + 40;
+      if (anomalyBadge) {
+        const bw = 58;
+        const bh = 28;
+        ctx.fillStyle = "#FACC15";
+        roundRect(ctx, titleX, titleY - bh / 2, bw, bh, 6);
+        ctx.fill();
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.font = `900 18px ${FONT}`;
+        ctx.fillStyle = "#090D16";
+        ctx.fillText("\u5F02\u52A8", titleX + bw / 2, titleY + 1);
+        titleX += bw + 10;
+      }
+      const rightArrowReserve = isPending ? 24 : 112;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.font = `800 30px ${FONT}`;
+      ctx.fillStyle = "#E2E8F0";
+      ctx.fillText(name, titleX, titleY, tw - (titleX - tx) - rightArrowReserve);
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.font = isPending ? `800 44px ${FONT}` : `900 58px ${MONO}`;
+      ctx.fillStyle = pctColor;
+      ctx.fillText(pctText, tx + 26, ty + th * 0.68, tw - 26 - rightArrowReserve);
+      if (!isPending) {
+        drawAnimatedTrendArrow(
+          ctx,
+          tx + tw - 58,
+          ty + th * 0.52,
+          isUp,
+          localF,
+          (tx * 17e-4 + ty * 11e-4) % 1,
+          74
+        );
+      }
+    }
+    ctx.restore();
+  };
+  const drawAnimatedTrendArrow = (c, cx, cy, isUp, f, phaseSeed, boxSize) => {
+    const dir = isUp ? -1 : 1;
+    const half = boxSize / 2;
+    const rgb = isUp ? "239, 68, 68" : "16, 185, 129";
+    const brightColor = isUp ? "#FF5A5F" : "#34D399";
+    const coreColor = isUp ? "#FCA5A5" : "#A7F3D0";
+    const pulse = 0.5 + 0.5 * Math.sin(f * 0.22 + phaseSeed * Math.PI * 2);
+    c.save();
+    const boxBg = c.createLinearGradient(cx, cy - half, cx, cy + half);
+    if (isUp) {
+      boxBg.addColorStop(0, `rgba(${rgb}, ${0.22 + pulse * 0.1})`);
+      boxBg.addColorStop(1, `rgba(${rgb}, 0.06)`);
+    } else {
+      boxBg.addColorStop(0, `rgba(${rgb}, 0.06)`);
+      boxBg.addColorStop(1, `rgba(${rgb}, ${0.22 + pulse * 0.1})`);
+    }
+    c.fillStyle = boxBg;
+    roundRect(c, cx - half, cy - half, boxSize, boxSize, Math.round(boxSize * 0.24));
+    c.fill();
+    c.strokeStyle = `rgba(${rgb}, ${0.34 + pulse * 0.26})`;
+    c.lineWidth = 1.6;
+    c.stroke();
+    c.save();
+    roundRect(c, cx - half + 2, cy - half + 2, boxSize - 4, boxSize - 4, Math.round(boxSize * 0.22));
+    c.clip();
+    for (let k = 0; k < 2; k++) {
+      const flow = (f * 0.042 + phaseSeed + k * 0.5) % 1;
+      const travelY = lerp(-dir * (half + 12), dir * (half + 12), flow);
+      const chevronAlpha = Math.sin(flow * Math.PI) * 0.42;
+      const cw = boxSize * 0.25;
+      const ch = boxSize * 0.13;
+      c.strokeStyle = `rgba(${rgb}, ${chevronAlpha})`;
+      c.lineWidth = 3.2;
+      c.lineCap = "round";
+      c.lineJoin = "round";
+      c.beginPath();
+      c.moveTo(cx - cw, cy + travelY - dir * ch);
+      c.lineTo(cx, cy + travelY + dir * ch);
+      c.lineTo(cx + cw, cy + travelY - dir * ch);
+      c.stroke();
+    }
+    const surgeWave = Math.sin(f * 0.22 + phaseSeed * Math.PI * 2);
+    const arrowOffsetY = dir * surgeWave * (boxSize * 0.1);
+    const ay = cy + arrowOffsetY;
+    const stemHalf = boxSize * 0.22;
+    const headW = boxSize * 0.24;
+    const headH = boxSize * 0.2;
+    c.shadowColor = `rgba(${rgb}, ${0.55 + pulse * 0.35})`;
+    c.shadowBlur = 14;
+    const shaftGrad = c.createLinearGradient(
+      cx,
+      ay - dir * stemHalf,
+      cx,
+      ay + dir * stemHalf
+    );
+    shaftGrad.addColorStop(0, `rgba(${rgb}, 0.28)`);
+    shaftGrad.addColorStop(0.55, brightColor);
+    shaftGrad.addColorStop(1, coreColor);
+    c.strokeStyle = shaftGrad;
+    c.lineWidth = Math.max(4.5, boxSize * 0.082);
+    c.lineCap = "round";
+    c.beginPath();
+    c.moveTo(cx, ay - dir * stemHalf);
+    c.lineTo(cx, ay + dir * (stemHalf - 3));
+    c.stroke();
+    c.strokeStyle = brightColor;
+    c.lineWidth = Math.max(5.2, boxSize * 0.09);
+    c.lineJoin = "round";
+    c.lineCap = "round";
+    c.beginPath();
+    c.moveTo(cx - headW, ay + dir * (stemHalf - headH));
+    c.lineTo(cx, ay + dir * (stemHalf + 2));
+    c.lineTo(cx + headW, ay + dir * (stemHalf - headH));
+    c.stroke();
+    c.shadowBlur = 0;
+    c.strokeStyle = coreColor;
+    c.lineWidth = 2;
+    c.beginPath();
+    c.moveTo(cx - headW * 0.55, ay + dir * (stemHalf - headH * 0.55));
+    c.lineTo(cx, ay + dir * (stemHalf + 1));
+    c.lineTo(cx + headW * 0.55, ay + dir * (stemHalf - headH * 0.55));
+    c.stroke();
+    c.restore();
+    c.restore();
+  };
+  drawGroupHeader(usY, "\u7F8E\u80A1\u9694\u591C", timing.usStart, activeStage === 0);
+  drawPctTile({
+    tx: xLeft,
+    ty: usY + labelH,
+    tw: colW,
+    th: idxCardH,
+    name: data.usIndices[0].name,
+    changePct: data.usIndices[0].changePct,
+    pendingLabel: data.usIndices[0].pendingLabel,
+    enterFrame: timing.usStart,
+    slideFrom: "left",
+    activeGlow: activeStage === 0
+  });
+  drawPctTile({
+    tx: xRight,
+    ty: usY + labelH,
+    tw: colW,
+    th: idxCardH,
+    name: data.usIndices[1].name,
+    changePct: data.usIndices[1].changePct,
+    pendingLabel: data.usIndices[1].pendingLabel,
+    enterFrame: timing.usStart + 4,
+    slideFrom: "right",
+    activeGlow: activeStage === 0
+  });
+  drawGroupHeader(asiaY, "\u4E9A\u592A\u65E9\u76D8", timing.asiaStart, activeStage === 1);
+  drawPctTile({
+    tx: xLeft,
+    ty: asiaY + labelH,
+    tw: colW,
+    th: idxCardH,
+    name: data.asiaIndices[0].name,
+    changePct: data.asiaIndices[0].changePct,
+    pendingLabel: data.asiaIndices[0].pendingLabel,
+    enterFrame: timing.asiaStart,
+    slideFrom: "left",
+    activeGlow: activeStage === 1
+  });
+  drawPctTile({
+    tx: xRight,
+    ty: asiaY + labelH,
+    tw: colW,
+    th: idxCardH,
+    name: data.asiaIndices[1].name,
+    changePct: data.asiaIndices[1].changePct,
+    pendingLabel: data.asiaIndices[1].pendingLabel,
+    enterFrame: timing.asiaStart + 4,
+    slideFrom: "right",
+    activeGlow: activeStage === 1
+  });
+  drawGroupHeader(
+    comY,
+    "\u5927\u5B97\u5546\u54C1",
+    timing.commodityStart,
+    activeStage === 2,
+    extraAnomalies.length > 0 ? "\u542B\u5F02\u52A8\u54C1\u79CD" : void 0
+  );
+  baselineCommodities.forEach((item, idx) => {
+    const isAlsoAnomaly = Math.abs(item.changePct) >= thresholdPct;
+    drawPctTile({
+      tx: idx === 0 ? xLeft : xRight,
+      ty: comY + labelH,
+      tw: colW,
+      th: comCardH,
+      name: item.name,
+      changePct: item.changePct,
+      enterFrame: timing.commodityStart + idx * 4,
+      slideFrom: idx === 0 ? "left" : "right",
+      activeGlow: activeStage === 2,
+      anomalyBadge: isAlsoAnomaly
+    });
+  });
+  if (extraAnomalies.length === 1) {
+    drawPctTile({
+      tx: xLeft,
+      ty: comY + labelH + comCardH + anomalyGap,
+      tw: fullW,
+      th: anomalyRowH,
+      name: extraAnomalies[0].name,
+      changePct: extraAnomalies[0].changePct,
+      enterFrame: timing.commodityStart + 8,
+      slideFrom: "up",
+      activeGlow: activeStage === 2,
+      anomalyBadge: true,
+      horizontalCompact: true
+    });
+  } else if (extraAnomalies.length >= 2) {
+    extraAnomalies.forEach((item, idx) => {
+      drawPctTile({
+        tx: idx === 0 ? xLeft : xRight,
+        ty: comY + labelH + comCardH + anomalyGap,
+        tw: colW,
+        th: anomalyRowH,
+        name: item.name,
+        changePct: item.changePct,
+        enterFrame: timing.commodityStart + 8 + idx * 4,
+        slideFrom: idx === 0 ? "left" : "right",
+        activeGlow: activeStage === 2,
+        anomalyBadge: true
+      });
+    });
+  }
+  drawGroupHeader(a50Y, "A\u80A1\u98CE\u5411\u6807", timing.a50Start, activeStage === 3);
+  if (localF >= timing.a50Start) {
+    const p = getCardEnterProgress(localF, timing.a50Start, 16);
+    const e = easeOutCubic(p);
+    const tx = xLeft;
+    const ty = a50Y + labelH;
+    const tw = fullW;
+    const th = a50CardH;
+    const a50Pct = data.a50Hero.changePct;
+    const isUp = a50Pct >= 0;
+    const pctColor = a50Pct === 0 ? "#FACC15" : isUp ? "#F87171" : "#34D399";
+    const sign = isUp ? "+" : "";
+    ctx.save();
+    ctx.globalAlpha = clamp(p * 1.5, 0, 1);
+    ctx.translate(0, lerp(28, 0, e));
+    if (activeStage === 3) {
+      ctx.shadowColor = "rgba(250, 204, 21, 0.24)";
+      ctx.shadowBlur = 26;
+    }
+    const heroBg = ctx.createLinearGradient(tx, ty, tx + tw, ty + th);
+    heroBg.addColorStop(0, "#131620");
+    heroBg.addColorStop(1, "#080A10");
+    ctx.fillStyle = heroBg;
+    roundRect(ctx, tx, ty, tw, th, 18);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = activeStage === 3 ? "#FACC15" : "rgba(250, 204, 21, 0.42)";
+    ctx.lineWidth = activeStage === 3 ? 2.2 : 1.5;
+    ctx.stroke();
+    const topRim = ctx.createLinearGradient(tx + 24, ty, tx + tw - 24, ty);
+    topRim.addColorStop(0, "rgba(250, 204, 21, 0)");
+    topRim.addColorStop(0.5, "rgba(250, 204, 21, 0.65)");
+    topRim.addColorStop(1, "rgba(250, 204, 21, 0)");
+    ctx.fillStyle = topRim;
+    ctx.fillRect(tx + 24, ty + 1, tw - 48, 2);
+    ctx.fillStyle = "#FACC15";
+    roundRect(ctx, tx + 3, ty + 22, 6, th - 44, 3);
+    ctx.fill();
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.font = `900 38px ${FONT}`;
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillText(data.a50Hero.name, tx + 32, ty + th * 0.39);
+    ctx.font = `600 22px ${MONO}, ${FONT}`;
+    ctx.fillStyle = "#94A3B8";
+    ctx.fillText("SGX \u5BCC\u65F6A50\u671F\u6307 \xB7 \u5B9E\u65F6\u6DA8\u8DCC\u5E45", tx + 32, ty + th * 0.71);
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    ctx.font = `900 68px ${MONO}`;
+    ctx.fillStyle = pctColor;
+    ctx.fillText(`${sign}${a50Pct.toFixed(2)}%`, tx + tw - 120, ty + th * 0.52);
+    drawAnimatedTrendArrow(
+      ctx,
+      tx + tw - 62,
+      ty + th * 0.5,
+      isUp,
+      localF,
+      0.42,
+      80
+    );
+    ctx.restore();
+  }
+}
 function renderMarketChronoBoardScene(rc, data) {
+  if (data.boardLayout === "centered_compact_pct" || data.hideIntradayCharts) {
+    renderCenteredCompactPctBoard(rc, data);
+    return;
+  }
   const { ctx, frame, localFrame: localF, timeline, episode } = rc;
   const { width, height, totalFrames } = timeline;
   const timing = resolveMarketBoardTiming(data.timing);
@@ -10106,22 +10750,42 @@ function measureSingleSheetLayout(ctx, width, height, data) {
         }
       }
       if (sec.analysis) {
-        const prefix = sec.analysis.label ? `${sec.analysis.label}\uFF1A` : "";
-        const fullText = `${prefix}${sec.analysis.text}`;
-        ctx.font = `800 ${bodyFS}px ${FONT}`;
-        const lines = hasNoteHeader || isMinimalWhiteGold ? wrapLinesKinsoku(ctx, fullText, maxTextW - 22) : wrapLines(ctx, fullText, maxTextW - 18);
-        const segLines = splitPrefixedWrappedLines(
-          lines,
-          prefix.length,
-          "#FACC15",
-          "#FEF08A",
-          true
-        );
-        const h = Math.max(1, lines.length) * lineH;
-        items.push({ kind: "analysis", lines: segLines, height: h });
-        contentOnlyH += h;
-        extraPad += 6;
-        gapCount++;
+        if (isMinimalWhiteGold) {
+          const paragraphs = sec.analysis.text.split("\n").map((p) => p.trim()).filter((p) => p.length > 0);
+          ctx.font = `700 ${bodyFS}px ${FONT}`;
+          paragraphs.forEach((para, pIdx) => {
+            const fullText = pIdx === 0 && sec.analysis?.label ? `${sec.analysis.label}\uFF1A${para}` : para;
+            const lines = wrapLinesKinsoku(ctx, fullText, maxTextW);
+            const segLines = lines.map((l) => [
+              {
+                text: l,
+                color: "#FFFFFF",
+                bold: false
+              }
+            ]);
+            const h = Math.max(1, lines.length) * lineH;
+            items.push({ kind: "analysis", lines: segLines, height: h });
+            contentOnlyH += h;
+            gapCount++;
+          });
+        } else {
+          const prefix = sec.analysis.label ? `${sec.analysis.label}\uFF1A` : "";
+          const fullText = `${prefix}${sec.analysis.text}`;
+          ctx.font = `800 ${bodyFS}px ${FONT}`;
+          const lines = hasNoteHeader ? wrapLinesKinsoku(ctx, fullText, maxTextW - 22) : wrapLines(ctx, fullText, maxTextW - 18);
+          const segLines = splitPrefixedWrappedLines(
+            lines,
+            prefix.length,
+            "#FACC15",
+            "#FEF08A",
+            true
+          );
+          const h = Math.max(1, lines.length) * lineH;
+          items.push({ kind: "analysis", lines: segLines, height: h });
+          contentOnlyH += h;
+          extraPad += 6;
+          gapCount++;
+        }
       }
       const effectiveGaps = Math.max(0, gapCount - 1);
       const secBaseH = contentOnlyH + extraPad + effectiveGaps * baseItemGap;
@@ -10151,8 +10815,9 @@ function measureSingleSheetLayout(ctx, width, height, data) {
       const positioned = measuredRaw.map((raw) => {
         let itemY = titleH;
         const laidOutItems = raw.items.map((it) => {
-          const yOffset = it.kind === "analysis" ? itemY + 6 : itemY;
-          itemY += it.height + (it.kind === "analysis" ? 6 : 0) + finalItemGap;
+          const pad = it.kind === "analysis" && !isMinimalWhiteGold ? 6 : 0;
+          const yOffset = itemY + pad;
+          itemY += it.height + pad + finalItemGap;
           return {
             kind: it.kind,
             lines: it.lines,
@@ -10277,29 +10942,42 @@ function drawStaticSummarySheet(ctx, width, height, data) {
           }
         });
       } else if (item.kind === "analysis") {
-        ctx.fillStyle = "rgba(250, 204, 21, 0.09)";
-        roundRect(
-          ctx,
-          plan.padX,
-          itemY - 6,
-          fullW - (hasNoteHeader || secIdx === 0 ? 0 : 28),
-          item.height + 12,
-          8
-        );
-        ctx.fill();
-        ctx.fillStyle = "#FACC15";
-        roundRect(ctx, plan.padX, itemY - 6, 4, item.height + 12, 2);
-        ctx.fill();
-        item.lines.forEach((segs, lIdx) => {
-          let curX = plan.padX + 16;
-          const ly = itemY + lIdx * plan.lineH;
-          for (const seg of segs) {
-            ctx.font = `${seg.extraBold ? 900 : seg.bold ? 800 : 700} ${plan.bodyFS}px ${FONT}`;
-            ctx.fillStyle = seg.color;
-            ctx.fillText(seg.text, curX, ly);
-            curX += ctx.measureText(seg.text).width;
-          }
-        });
+        if (isMinimalWhiteGold) {
+          item.lines.forEach((segs, lIdx) => {
+            let curX = plan.padX;
+            const ly = itemY + lIdx * plan.lineH;
+            for (const seg of segs) {
+              ctx.font = `${seg.extraBold ? 900 : seg.bold ? 800 : 700} ${plan.bodyFS}px ${FONT}`;
+              ctx.fillStyle = seg.color;
+              ctx.fillText(seg.text, curX, ly);
+              curX += ctx.measureText(seg.text).width;
+            }
+          });
+        } else {
+          ctx.fillStyle = "rgba(250, 204, 21, 0.09)";
+          roundRect(
+            ctx,
+            plan.padX,
+            itemY - 6,
+            fullW - (hasNoteHeader || secIdx === 0 ? 0 : 28),
+            item.height + 12,
+            8
+          );
+          ctx.fill();
+          ctx.fillStyle = "#FACC15";
+          roundRect(ctx, plan.padX, itemY - 6, 4, item.height + 12, 2);
+          ctx.fill();
+          item.lines.forEach((segs, lIdx) => {
+            let curX = plan.padX + 16;
+            const ly = itemY + lIdx * plan.lineH;
+            for (const seg of segs) {
+              ctx.font = `${seg.extraBold ? 900 : seg.bold ? 800 : 700} ${plan.bodyFS}px ${FONT}`;
+              ctx.fillStyle = seg.color;
+              ctx.fillText(seg.text, curX, ly);
+              curX += ctx.measureText(seg.text).width;
+            }
+          });
+        }
       } else {
         item.lines.forEach((segs, lIdx) => {
           let curX = plan.padX;
@@ -13489,7 +14167,7 @@ async function startServer() {
   });
   app.post(
     "/api/mobile-preview/:key/upload-mp4",
-    express.raw({ type: ["application/octet-stream", "video/mp4"], limit: "80mb" }),
+    express.raw({ type: ["application/octet-stream", "video/mp4"], limit: "120mb" }),
     async (req, res) => {
       const key = String(req.params.key || "").trim();
       if (!isValidEpisodeId(key)) {
@@ -13550,7 +14228,7 @@ async function startServer() {
               "-c:a",
               "aac",
               "-b:a",
-              "96k",
+              "128k",
               "-movflags",
               "+faststart",
               "-shortest",
@@ -14074,15 +14752,17 @@ async function startServer() {
         "-c:v",
         "libx264",
         "-profile:v",
-        "main",
+        "high",
         "-level",
-        "4.1",
+        "4.2",
         "-pix_fmt",
         "yuv420p",
         "-crf",
-        isMobileBake ? "21" : "18",
+        isMobileBake ? "19" : "16",
         "-preset",
-        isMobileBake ? "ultrafast" : "veryfast",
+        isMobileBake ? "superfast" : "veryfast",
+        "-x264-params",
+        "aq-mode=2",
         "-c:a",
         "aac",
         "-b:a",
@@ -14121,6 +14801,73 @@ async function startServer() {
     const downloadName = sess.episodeId ? `${sess.episodeId}_morning_intel_final.mp4` : sess.track === "1120_v2" ? "1120_v2_morning_intel_final.mp4" : sess.track === "1120" ? "1120_morning_intel_final.mp4" : "1117_close_fund_flow_replica.mp4";
     res.download(sess.mp4Path, downloadName);
   });
+  app.post(
+    "/api/export/mux-audio",
+    express.raw({ type: ["application/octet-stream", "video/mp4"], limit: "120mb" }),
+    async (req, res) => {
+      const bodyBuf = Buffer.isBuffer(req.body) ? req.body : null;
+      if (!bodyBuf || bodyBuf.length < 1024) {
+        res.status(400).json({ error: "Uploaded MP4 payload is empty or invalid" });
+        return;
+      }
+      const ffmpegBin = resolveFfmpegBinary();
+      if (!ffmpegBin) {
+        res.status(503).json({ error: "FFmpeg binary not available for audio mux" });
+        return;
+      }
+      const episodeId = typeof req.query.episodeId === "string" ? req.query.episodeId.trim() : "";
+      const track = typeof req.query.track === "string" ? req.query.track.trim() : "1120_v2";
+      const includeVoice = req.query.includeVoice !== "0";
+      const tmpDir = fs3.mkdtempSync(path3.join(os2.tmpdir(), "quantreel-mux-"));
+      try {
+        const rawMp4 = path3.join(tmpDir, "video.mp4");
+        const wavPath = path3.join(tmpDir, "audio.wav");
+        const outMp4 = path3.join(tmpDir, "out.mp4");
+        fs3.writeFileSync(rawMp4, bodyBuf);
+        let pcm;
+        if (episodeId && isValidEpisodeId(episodeId)) {
+          const ep = loadEpisodeManifest(episodeId);
+          if (ep) {
+            pcm = buildEpisodeAudioPcmWithOptionalVoice(episodeId, ep, includeVoice, 44100);
+          }
+        }
+        if (!pcm) {
+          pcm = track === "1120_v2" ? synthesizeIntelV2TrackPcm(44100) : track === "1120" ? synthesizeIntelTrackPcm(44100) : synthesizeTrackPcm(44100);
+        }
+        fs3.writeFileSync(wavPath, Buffer.from(encodeStereoWav(pcm)));
+        await execFileAsync(ffmpegBin, [
+          "-y",
+          "-i",
+          rawMp4,
+          "-i",
+          wavPath,
+          "-map",
+          "0:v:0",
+          "-map",
+          "1:a:0",
+          "-c:v",
+          "copy",
+          "-c:a",
+          "aac",
+          "-b:a",
+          "192k",
+          "-movflags",
+          "+faststart",
+          "-shortest",
+          outMp4
+        ]);
+        const outBuf = fs3.readFileSync(outMp4);
+        res.setHeader("Content-Type", "video/mp4");
+        res.setHeader("Content-Length", String(outBuf.length));
+        res.send(outBuf);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "\u97F3\u9891\u6781\u901F\u6DF7\u6D41\u5931\u8D25";
+        res.status(500).json({ error: message });
+      } finally {
+        fs3.rmSync(tmpDir, { recursive: true, force: true });
+      }
+    }
+  );
   app.use("/api", (_req, res) => {
     res.status(404).json({ error: "API route not found" });
   });
